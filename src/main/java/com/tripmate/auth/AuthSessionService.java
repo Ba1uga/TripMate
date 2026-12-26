@@ -2,6 +2,9 @@ package com.tripmate.auth;
 
 import com.tripmate.common.ApiException;
 import java.util.Map;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
@@ -10,11 +13,24 @@ import org.springframework.stereotype.Service;
 /** Temporary service-local sessions. Replace with a shared expiring token store before multi-instance deployment. */
 @Service
 public class AuthSessionService {
-    private final Map<String, Long> sessions = new ConcurrentHashMap<>();
+    private static final Duration SESSION_TTL = Duration.ofHours(8);
+    private static final Duration CLEANUP_INTERVAL = Duration.ofMinutes(5);
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final Clock clock;
+    private volatile Instant lastCleanup = Instant.MIN;
+
+    public AuthSessionService() {
+        this(Clock.systemUTC());
+    }
+
+    public AuthSessionService(Clock clock) {
+        this.clock = clock;
+    }
 
     public String create(Long userId) {
+        cleanupIfDue();
         String token = UUID.randomUUID().toString();
-        sessions.put(token, userId);
+        sessions.put(token, new Session(userId, Instant.now(clock).plus(SESSION_TTL)));
         return token;
     }
 
@@ -22,14 +38,38 @@ public class AuthSessionService {
         if (token == null || token.isBlank()) {
             throw unauthorized();
         }
-        Long userId = sessions.get(token);
-        if (userId == null) {
+        cleanupIfDue();
+        Session session = sessions.get(token);
+        if (session == null) {
             throw unauthorized();
         }
-        return userId;
+        if (!Instant.now(clock).isBefore(session.expiresAt())) {
+            sessions.remove(token, session);
+            throw unauthorized();
+        }
+        return session.userId();
+    }
+
+    /** Revokes a token if present. Missing/unknown tokens are intentionally idempotent. */
+    public void revoke(String token) {
+        cleanupIfDue();
+        if (token != null && !token.isBlank()) {
+            sessions.remove(token);
+        }
+    }
+
+    private void cleanupIfDue() {
+        Instant now = Instant.now(clock);
+        if (!lastCleanup.equals(Instant.MIN) && now.isBefore(lastCleanup.plus(CLEANUP_INTERVAL))) {
+            return;
+        }
+        lastCleanup = now;
+        sessions.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt()));
     }
 
     private ApiException unauthorized() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "请先登录");
     }
+
+    private record Session(Long userId, Instant expiresAt) {}
 }
