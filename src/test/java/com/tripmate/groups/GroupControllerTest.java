@@ -1,0 +1,104 @@
+package com.tripmate.groups;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.tripmate.auth.AuthSessionService;
+import com.tripmate.common.GlobalExceptionHandler;
+import com.tripmate.common.ApiException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.http.HttpStatus;
+
+@ExtendWith(MockitoExtension.class)
+class GroupControllerTest {
+    @Mock
+    private GroupService groups;
+    @Mock
+    private AuthSessionService sessions;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.standaloneSetup(new GroupController(groups, sessions))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    @Test
+    void listsGroupsForAuthenticatedUser() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(groups.list(7L)).thenReturn(List.of(summary()));
+
+        mvc.perform(get("/api/v1/groups").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data[0].id").value(11))
+                .andExpect(jsonPath("$.data[0].role").value("OWNER"));
+    }
+
+    @Test
+    void createsGroupAndReturnsOwnerSummary() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(groups.create(eq(7L), any(GroupRequests.Create.class))).thenReturn(summary());
+
+        mvc.perform(post("/api/v1/groups").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"name\":\"周末看海\",\"targetCity\":\"青岛\",\"travelDate\":\"2027-05-01\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.name").value("周末看海"));
+    }
+
+    @Test
+    void rejectsMissingAuthorization() throws Exception {
+        when(sessions.requireUserId(null)).thenThrow(new ApiException(
+                HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "请先登录"));
+        mvc.perform(get("/api/v1/groups"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("UNAUTHORIZED: 请先登录"));
+    }
+
+    @Test
+    void validatesCreatePayload() throws Exception {
+        mvc.perform(post("/api/v1/groups").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"name\":\"\",\"targetCity\":\"\",\"travelDate\":null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("INVALID_REQUEST")));
+    }
+
+    @Test
+    void returnsGroupDetailWithMembers() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(groups.detail(7L, 11L)).thenReturn(new GroupResponses.Detail(
+                11L, "周末看海", "青岛", LocalDate.of(2027, 5, 1), "ACTIVE",
+                Instant.parse("2026-12-26T06:00:00Z"), Instant.parse("2026-12-26T06:00:00Z"),
+                List.of(new GroupResponses.Member(7L, "alice", "小艾", null, "OWNER",
+                        Instant.parse("2026-12-26T06:00:00Z")))));
+
+        mvc.perform(get("/api/v1/groups/11").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(11))
+                .andExpect(jsonPath("$.data.members[0].role").value("OWNER"));
+    }
+
+    private GroupResponses.Summary summary() {
+        return new GroupResponses.Summary(11L, "周末看海", "青岛", LocalDate.of(2027, 5, 1),
+                "ACTIVE", "OWNER", 1);
+    }
+}

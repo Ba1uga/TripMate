@@ -1,0 +1,99 @@
+package com.tripmate.groups;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import com.tripmate.auth.AuthService;
+import com.tripmate.common.ApiException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class PreferenceService {
+    private final JdbcTemplate jdbc;
+    private final AuthService auth;
+    private final ObjectMapper mapper;
+
+    public PreferenceService(JdbcTemplate jdbc, AuthService auth, ObjectMapper mapper) {
+        this.jdbc = jdbc;
+        this.auth = auth;
+        this.mapper = mapper;
+    }
+
+    public PreferenceResponses.Detail get(Long userId, Long groupId) {
+        auth.me(userId);
+        requireMembership(userId, groupId);
+        return find(userId, groupId).orElseGet(() -> empty(userId, groupId));
+    }
+
+    @Transactional
+    public PreferenceResponses.Detail put(Long userId, Long groupId, PreferenceRequests.Update request) {
+        auth.me(userId);
+        requireMembership(userId, groupId);
+        String indoor = value(request.indoorOutdoor(), "ANY");
+        String consumption = value(request.consumptionPreference(), "MODERATE");
+        String dietary = value(request.dietaryScene(), "NONE");
+        jdbc.update("""
+                INSERT INTO member_preferences
+                  (group_id,user_id,budget_max,interests,indoor_outdoor,consumption_preference,
+                   atmosphere_preferences,max_distance_km,preferred_time_slots,disliked_activities,
+                   available_time_slots,cuisine_preferences,cannot_eat,disliked_foods,dietary_scene,preference_weights)
+                VALUES (?,?,?,?::jsonb,?,?,?::jsonb,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?::jsonb)
+                ON CONFLICT (group_id,user_id) DO UPDATE SET budget_max=EXCLUDED.budget_max,
+                  interests=EXCLUDED.interests, indoor_outdoor=EXCLUDED.indoor_outdoor,
+                  consumption_preference=EXCLUDED.consumption_preference,
+                  atmosphere_preferences=EXCLUDED.atmosphere_preferences,max_distance_km=EXCLUDED.max_distance_km,
+                  preferred_time_slots=EXCLUDED.preferred_time_slots,disliked_activities=EXCLUDED.disliked_activities,
+                  available_time_slots=EXCLUDED.available_time_slots,cuisine_preferences=EXCLUDED.cuisine_preferences,
+                  cannot_eat=EXCLUDED.cannot_eat,disliked_foods=EXCLUDED.disliked_foods,
+                  dietary_scene=EXCLUDED.dietary_scene,preference_weights=EXCLUDED.preference_weights,
+                  updated_at=CURRENT_TIMESTAMP
+                """, groupId, userId, request.budgetMax(), json(request.interests()), indoor, consumption,
+                json(request.atmospherePreferences()), request.maxDistanceKm(), json(request.preferredTimeSlots()),
+                json(request.dislikedActivities()), json(request.availableTimeSlots()), json(request.cuisinePreferences()),
+                json(request.cannotEat()), json(request.dislikedFoods()), dietary,
+                json(request.preferenceWeights() == null ? mapper.createObjectNode() : request.preferenceWeights()));
+        return find(userId, groupId).orElseThrow();
+    }
+
+    private java.util.Optional<PreferenceResponses.Detail> find(Long userId, Long groupId) {
+        return jdbc.query("SELECT group_id,user_id,budget_max,interests,indoor_outdoor,consumption_preference,"
+                + "atmosphere_preferences,max_distance_km,preferred_time_slots,disliked_activities,available_time_slots,"
+                + "cuisine_preferences,cannot_eat,disliked_foods,dietary_scene,preference_weights "
+                + "FROM member_preferences WHERE group_id=? AND user_id=?", this::map, groupId, userId).stream().findFirst();
+    }
+
+    private PreferenceResponses.Detail map(ResultSet rs, int rowNum) throws SQLException {
+        return new PreferenceResponses.Detail(rs.getLong("group_id"), rs.getLong("user_id"), rs.getBigDecimal("budget_max"),
+                parseArray(rs.getString("interests")), rs.getString("indoor_outdoor"), rs.getString("consumption_preference"),
+                parseArray(rs.getString("atmosphere_preferences")), rs.getBigDecimal("max_distance_km"),
+                parseStrings(rs.getString("preferred_time_slots")), parseArray(rs.getString("disliked_activities")),
+                parseStrings(rs.getString("available_time_slots")), parseStrings(rs.getString("cuisine_preferences")),
+                parseStrings(rs.getString("cannot_eat")), parseStrings(rs.getString("disliked_foods")),
+                rs.getString("dietary_scene"), parseNode(rs.getString("preference_weights")));
+    }
+
+    private PreferenceResponses.Detail empty(Long userId, Long groupId) {
+        return new PreferenceResponses.Detail(groupId, userId, null, List.of(), "ANY", "MODERATE", List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), "NONE", mapper.createObjectNode());
+    }
+
+    private List<JsonNode> parseArray(String value) {
+        JsonNode node = parseNode(value);
+        return node != null && node.isArray() ? java.util.stream.StreamSupport.stream(node.spliterator(), false).toList() : List.of();
+    }
+
+    private List<String> parseStrings(String value) { return parseArray(value).stream().filter(JsonNode::isTextual).map(JsonNode::textValue).toList(); }
+    private JsonNode parseNode(String value) { try { return mapper.readTree(value); } catch (RuntimeException ex) { throw new IllegalStateException("Invalid JSON in preferences", ex); } }
+    private String json(Object value) { try { return mapper.writeValueAsString(value == null ? List.of() : value); } catch (RuntimeException ex) { throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "JSON 字段格式错误"); } }
+    private String value(String value, String fallback) { return value == null || value.isBlank() ? fallback : value; }
+
+    private void requireMembership(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
+        if (count == null || count == 0) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
+    }
+}
