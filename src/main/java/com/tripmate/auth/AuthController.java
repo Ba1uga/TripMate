@@ -32,6 +32,12 @@ public class AuthController {
         return ApiResponse.ok(auth.login(request));
     }
 
+    @PostMapping("/auth/logout")
+    public ApiResponse<Void> logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        sessions.revoke(bearerToken(authorization));
+        return ApiResponse.ok(null);
+    }
+
     @GetMapping("/me")
     public ApiResponse<UserView> me(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return ApiResponse.ok(auth.me(sessions.requireUserId(bearerToken(authorization))));

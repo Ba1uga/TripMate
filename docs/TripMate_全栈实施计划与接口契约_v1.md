@@ -78,10 +78,10 @@
 | POST | `/auth/login` | `username,password` | 错误不泄露账号是否存在；成功签发临时内存 token |
 | GET | `/me` | `Authorization: Bearer <token>` | 返回当前用户；无效/缺失 token 返回 401 |
 | POST | `/auth/refresh` | `refreshToken` | 规划接口，待共享 token 存储切片实现 |
-| POST | `/auth/logout` | 当前 refresh token | 规划接口，待共享 token 存储切片实现 |
+| POST | `/auth/logout` | `Authorization: Bearer <accessToken>`（可省略，幂等） | 撤销当前进程内 access token；重复调用返回成功 |
 | PATCH | `/me` | `nickname,avatarUrl` | 规划接口，待个人资料切片实现；只更新本人资料 |
 
-当前实现说明：注册与登录返回的是进程内存中的临时 access token，不提供 refresh token。服务重启或多实例部署会使会话失效；生产部署前需切换到共享、带过期时间的 token 存储或 JWT，并补齐 refresh/logout。
+当前实现说明：注册与登录返回的是进程内存中的临时 access token，签发 8 小时后失效，不提供 refresh token。服务重启或多实例部署会使会话失效；生产部署前需切换到共享、带过期时间的 token 存储或 JWT，并补齐 refresh。
 
 ### 5.2 好友、群组与邀请
 
