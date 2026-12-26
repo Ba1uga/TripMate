@@ -1,0 +1,55 @@
+package com.tripmate.friends;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.tripmate.auth.AuthService;
+import com.tripmate.common.ApiException;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
+class InvitationServiceTest {
+    @SuppressWarnings("unchecked")
+    @Test
+    void acceptRejectsInvitationWhenInviterHasLeftGroup() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthService auth = mock(AuthService.class);
+        InvitationService service = new InvitationService(jdbc, auth);
+        ResultSet row = mock(ResultSet.class);
+        when(row.getLong("id")).thenReturn(23L);
+        when(row.getLong("group_id")).thenReturn(11L);
+        when(row.getLong("inviter_id")).thenReturn(7L);
+        when(row.getLong("invitee_id")).thenReturn(9L);
+        when(row.getString("status")).thenReturn("PENDING");
+        when(row.getTimestamp("created_at")).thenReturn(Timestamp.from(Instant.parse("2026-12-26T06:00:00Z")));
+        when(row.getTimestamp("responded_at")).thenReturn(null);
+        doAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            RowMapper<InvitationService.InvitationRow> mapper = invocation.getArgument(1);
+            if (sql.contains("FROM group_invitations")) {
+                return List.of(mapper.mapRow(row, 0));
+            }
+            return List.of();
+        }).when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+
+        ApiException error = assertThrows(ApiException.class, () -> service.accept(9L, 23L));
+
+        assertEquals("INVITER_NOT_MEMBER", error.code());
+        verify(jdbc, never()).update(org.mockito.ArgumentMatchers.contains("INSERT INTO group_members"),
+                org.mockito.ArgumentMatchers.<Object[]>any());
+    }
+}

@@ -1,0 +1,75 @@
+package com.tripmate.friends;
+
+import com.tripmate.auth.AuthSessionService;
+import com.tripmate.common.ApiResponse;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1")
+public class FriendController {
+    private final FriendService friends;
+    private final AuthSessionService sessions;
+
+    public FriendController(FriendService friends, AuthSessionService sessions) {
+        this.friends = friends;
+        this.sessions = sessions;
+    }
+
+    @GetMapping("/friends")
+    public ApiResponse<List<FriendResponses.Relationship>> list(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(required = false) String status) {
+        return ApiResponse.ok(friends.list(currentUser(authorization), status));
+    }
+
+    @PostMapping("/friend-requests")
+    public ApiResponse<FriendResponses.Relationship> create(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody FriendRequests.Create request) {
+        return ApiResponse.ok(friends.create(currentUser(authorization), request));
+    }
+
+    @PostMapping("/friend-requests/{id}/accept")
+    public ApiResponse<FriendResponses.Relationship> accept(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long id) {
+        return ApiResponse.ok(friends.accept(currentUser(authorization), id));
+    }
+
+    @PostMapping("/friend-requests/{id}/reject")
+    public ApiResponse<FriendResponses.Relationship> reject(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long id) {
+        return ApiResponse.ok(friends.reject(currentUser(authorization), id));
+    }
+
+    @DeleteMapping("/friend-requests/{id}")
+    public ApiResponse<Void> cancel(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long id) {
+        friends.cancel(currentUser(authorization), id);
+        return ApiResponse.ok(null);
+    }
+
+    private Long currentUser(String authorization) {
+        return sessions.requireUserId(bearerToken(authorization));
+    }
+
+    private String bearerToken(String authorization) {
+        if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return null;
+        }
+        return authorization.substring(7).trim();
+    }
+}
