@@ -27,10 +27,11 @@ public class AuthSessionService {
         this.clock = clock;
     }
 
-    public String create(Long userId) {
+    public String create(Long userId) { return create(userId, false); }
+    public String create(Long userId, boolean keepSession) {
         cleanupIfDue();
         String token = UUID.randomUUID().toString();
-        sessions.put(token, new Session(userId, Instant.now(clock).plus(SESSION_TTL)));
+        sessions.put(token, new Session(userId, Instant.now(clock).plus(keepSession ? Duration.ofDays(30) : SESSION_TTL)));
         return token;
     }
 
@@ -56,6 +57,11 @@ public class AuthSessionService {
         if (token != null && !token.isBlank()) {
             sessions.remove(token);
         }
+    }
+
+    public void revokeAllForUser(Long userId) {
+        cleanupIfDue();
+        sessions.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
     }
 
     private void cleanupIfDue() {

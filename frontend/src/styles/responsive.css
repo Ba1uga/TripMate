@@ -1,0 +1,92 @@
+@media(max-width:900px) {
+  body {
+    padding: 16px;
+  }
+  .auth-shell {
+    grid-template-columns: 1fr;
+    max-width: 600px;
+    min-height: 0;
+    border-radius: 26px;
+  }
+  .art-side {
+    min-height: 310px;
+    border-left-width: 12px;
+  }
+  .scene {
+    inset: 45px 0 42px;
+    height: calc(100% - 87px);
+  }
+  .art-title {
+    left: 25px;
+    top: 18px;
+    font-size: 15px;
+  }
+  .art-caption {
+    left: 25px;
+    bottom: 15px;
+    font-size: 12px;
+  }
+  .art-caption small {
+    font-size: 10px;
+    margin-top: 3px;
+  }
+  .form-side {
+    padding: 36px 32px 42px;
+  }
+  h1 {
+    font-size: 34px;
+    margin-bottom: 14px;
+  }
+  .intro {
+    font-size: 15px;
+    margin-bottom: 22px;
+  }
+  .field {
+    height: 54px;
+  }
+  .submit {
+    height: 54px;
+  }
+}
+
+@media(max-width:480px) {
+  body {
+    padding: 10px;
+  }
+  .auth-shell {
+    border-radius: 20px;
+  }
+  .art-side {
+    min-height: 244px;
+  }
+  .scene {
+    inset: 35px 0 28px;
+    height: calc(100% - 63px);
+  }
+  .form-side {
+    padding: 30px 22px 32px;
+  }
+  h1 {
+    font-size: 30px;
+  }
+  .intro {
+    font-size: 14px;
+  }
+  .field {
+    height: 52px;
+    padding: 0 14px;
+    gap: 10px;
+  }
+  .code-row {
+    grid-template-columns: minmax(0,1fr) 116px;
+    gap: 8px;
+  }
+  .send-code {
+    height: 52px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .submit {
+    height: 52px;
+  }
+}
