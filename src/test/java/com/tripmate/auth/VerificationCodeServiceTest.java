@@ -32,4 +32,17 @@ class VerificationCodeServiceTest {
                 () -> new VerificationCodeService("").send("person@example.com", "login"));
         assertTrue(error.status() == HttpStatus.SERVICE_UNAVAILABLE);
     }
+
+    @Test
+    void nonEmailContactIsRejectedAndWrongCodeLocksAfterFiveAttempts() throws Exception {
+        VerificationCodeService service = new VerificationCodeService(directory.toString());
+        assertThrows(ApiException.class, () -> service.send("13800138000", "login"));
+        service.send("person@example.com", "login");
+        Path file;
+        try (var files = Files.list(directory)) { file = files.findFirst().orElseThrow(); }
+        String code = Files.readString(file).replaceAll("(?s).*\\\"code\\\":\\\"(\\d{6})\\\".*", "$1");
+        for (int i = 0; i < 5; i++) assertThrows(ApiException.class,
+                () -> service.verify("person@example.com", "login", "000000"));
+        assertThrows(ApiException.class, () -> service.verify("person@example.com", "login", code));
+    }
 }
