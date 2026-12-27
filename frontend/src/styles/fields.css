@@ -1,0 +1,104 @@
+.field {
+  height: 54px;
+  border-radius: 32px;
+  background: var(--field);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  margin: 0 0 12px;
+  border: 1px solid transparent;
+  transition: .18s;
+}
+
+.field:focus-within {
+  border-color: #70b99b;
+  background: #f8faf8;
+}
+
+.field svg {
+  width: 21px;
+  height: 21px;
+  stroke: #808888;
+  fill: none;
+  stroke-width: 1.8;
+  flex: none;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.field input::placeholder {
+  color: #888f91;
+}
+
+.field .eye {
+  border: 0;
+  background: none;
+  color: #7b8581;
+  padding: 5px 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  font-size: 12px;
+}
+
+.code-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 142px;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.code-row .field {
+  margin: 0;
+  min-width: 0;
+}
+
+.hint {
+  margin: -3px 4px 12px;
+  color: #77827d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.inline-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -1px 4px 14px;
+  color: #7d8583;
+  font-size: 13px;
+}
+
+.checkline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #707a75;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 2px 2px 14px;
+}
+
+.checkline input {
+  accent-color: var(--green);
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  flex: none;
+}
+
+.checkline a {
+  color: var(--green);
+  text-decoration: none;
+}
