@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { friendsApi } from '../../services/friendsApi'
 import type { FriendRelationship, FriendUserMatch } from '../../services/friendsApi'
 import { useFriendsWorkspace } from '../../composables/useFriendsWorkspace'
 import '../../styles/friends-reference.css'
 defineEmits<{ toast: [message: string] }>()
-const { friends, query, filter, draft, detailsOpen, usingFallback, error, selected, visibleFriends, load, selectFriend, sendMessage, togglePinned, toggleMuted } = useFriendsWorkspace()
+const { friends, query, filter, draft, detailsOpen, usingFallback, error, selected, visibleFriends, load, startPresenceRefresh, stopPresenceRefresh, selectFriend, sendMessage, togglePinned, toggleMuted, saveRemark } = useFriendsWorkspace()
 const addQuery = ref('')
 const searchResults = ref<FriendUserMatch[]>([])
 const incoming = ref<FriendRelationship[]>([])
@@ -17,6 +17,10 @@ const sortRecent = ref(true)
 const chatOpen = ref(false)
 const actionError = ref('')
 const actionBusy = ref(false)
+const remarkDraft = ref('')
+const remarkEditing = ref(false)
+function beginRemarkEdit() { remarkDraft.value = selected.value?.name || ''; remarkEditing.value = true }
+async function commitRemark() { try { await saveRemark(remarkDraft.value); remarkEditing.value = false } catch (cause) { actionError.value = actionMessage(cause, '备注保存失败') } }
 function actionMessage(cause: unknown, fallback: string) {
   const message = cause instanceof Error ? cause.message : ''
   if (/UNAUTHORIZED|401|请先登录/i.test(message)) return '请先登录，再使用好友搜索和申请功能。'
@@ -38,7 +42,8 @@ async function rejectRequest(id: number) { actionBusy.value = true; try { await 
 async function resolveRequest(action: 'accept' | 'reject', id: number) { try { if (action === 'accept') await acceptRequest(id); else await rejectRequest(id); actionError.value = '' } catch (cause) { actionError.value = actionMessage(cause, '好友申请操作失败') } }
 async function cancelRequest(id: number) { actionBusy.value = true; try { await friendsApi.cancelFriendRequest(id); await loadRequests() } catch (cause) { actionError.value = actionMessage(cause, '撤回申请失败') } finally { actionBusy.value = false } }
 function openFriend(friend: Parameters<typeof selectFriend>[0]) { selectFriend(friend); chatOpen.value = true }
-onMounted(() => { load(); loadRequests().catch(() => undefined) })
+onMounted(() => { void load(); startPresenceRefresh(); loadRequests().catch(() => undefined) })
+onBeforeUnmount(stopPresenceRefresh)
 </script>
 <template>
   <section class="friends-workspace" aria-label="好友工作区">
@@ -58,7 +63,7 @@ onMounted(() => { load(); loadRequests().catch(() => undefined) })
       <header class="conversation-head"><button class="friends-mobile-back" type="button" aria-label="返回好友列表" @click="chatOpen = false">‹</button><div class="conversation-person"><span class="friend-avatar">{{ selected.initial }}</span><div><strong>{{ selected.name }}</strong><span>{{ selected.online ? '在线' : `最近活跃 · ${selected.time}` }} · {{ selected.trip }}</span></div></div><div class="conversation-tools"><button type="button" aria-label="置顶聊天" @click="togglePinned">⌖</button><button type="button" aria-label="好友详情" @click="detailsOpen = true">i</button></div></header>
       <div class="conversation-messages"><div class="day-note">今天 · 10 月 12 日</div><div v-for="(message, index) in selected.messages" :key="`${message.time}-${index}`" class="message-line" :class="{ mine: message.from === 'me' }"><div class="message-bubble">{{ message.text }}<small>{{ message.time }}<span v-if="message.from === 'me' && message.read"> · 已读</span></small></div></div><div class="journey-note">你们都在 <b>{{ selected.trip }}</b> 里 · 计划还在继续</div></div>
       <form class="conversation-composer" @submit.prevent="sendMessage"><input v-model="draft" placeholder="写下你想说的话…" aria-label="消息内容" /><button type="submit">发送</button></form>
-      <aside v-if="detailsOpen" class="friend-detail" aria-label="好友详情"><div class="detail-head"><strong>同行者资料</strong><button type="button" aria-label="关闭详情" @click="detailsOpen = false">×</button></div><div class="detail-profile"><span class="friend-avatar">{{ selected.initial }}</span><h2>{{ selected.name }}</h2><p>{{ selected.online ? '现在在线' : `最近活跃 · ${selected.time}` }}</p></div><section><div class="detail-kicker">一起计划的旅程</div><strong>{{ selected.trip }}</strong><p>{{ selected.tripMeta }}</p></section><section><div class="detail-kicker">旅行偏好</div><div class="detail-tags"><span v-for="tag in selected.tags" :key="tag">{{ tag }}</span></div></section><button class="detail-action" type="button" @click="toggleMuted">{{ selected.muted ? '◖　已开启免打扰' : '◖　免打扰' }}</button></aside>
+      <aside v-if="detailsOpen" class="friend-detail" aria-label="好友详情"><div class="detail-head"><strong>同行者资料</strong><button type="button" aria-label="关闭详情" @click="detailsOpen = false">×</button></div><div class="detail-profile"><span class="friend-avatar">{{ selected.initial }}</span><h2>{{ selected.name }}</h2><p>{{ selected.online ? '现在在线' : `最近活跃 · ${selected.time}` }}</p><button type="button" class="quiet" @click="beginRemarkEdit">编辑备注</button><div v-if="remarkEditing" class="remark-editor"><input v-model="remarkDraft" maxlength="50" aria-label="好友备注" @keyup.enter="commitRemark" /><button type="button" @click="commitRemark">保存</button><button type="button" class="quiet" @click="remarkEditing = false">取消</button></div></div><section><div class="detail-kicker">一起计划的旅程</div><strong>{{ selected.trip }}</strong><p>{{ selected.tripMeta }}</p></section><section><div class="detail-kicker">旅行偏好</div><div class="detail-tags"><span v-for="tag in selected.tags" :key="tag">{{ tag }}</span></div></section><button class="detail-action" type="button" @click="toggleMuted">{{ selected.muted ? '◖　已开启免打扰' : '◖　免打扰' }}</button></aside>
     </section>
   </section>
 </template>

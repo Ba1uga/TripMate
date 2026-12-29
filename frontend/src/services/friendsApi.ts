@@ -16,6 +16,7 @@ export interface FriendRelationship {
   createdAt: string
   respondedAt: string | null
   online: boolean
+  remark?: string
 }
 
 export interface FriendUserMatch {
@@ -36,6 +37,8 @@ export interface ConversationDto {
   updatedAt: string
   lastMessageId: number | null
   lastContent: string | null
+  muted: boolean
+  pinned: boolean
 }
 
 export interface MessageDto {
@@ -89,6 +92,7 @@ export const friendsApi = {
   rejectFriendRequest(id: number) { return request<FriendRelationship>(`/api/v1/friend-requests/${id}/reject`, { method: 'POST' }) },
   cancelFriendRequest(id: number) { return request<null>(`/api/v1/friend-requests/${id}`, { method: 'DELETE' }) },
   removeFriend(id: number) { return request<null>(`/api/v1/friends/${id}`, { method: 'DELETE' }) },
+  saveRemark(id: number, remark: string) { return request<FriendRelationship>(`/api/v1/friends/${id}/remark`, { method: 'PUT', body: JSON.stringify({ remark }) }) },
 
   listConversations() {
     return request<ConversationDto[]>('/api/v1/conversations')

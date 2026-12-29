@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { friendsApi } from '../services/friendsApi'
 import type { ConversationDto, FriendRelationship, MessageDto } from '../services/friendsApi'
 
@@ -55,6 +55,7 @@ export function useFriendsWorkspace() {
   const loading = ref(false)
   const usingFallback = ref(MOCK_MODE)
   const error = ref('')
+  let refreshTimer: ReturnType<typeof setInterval> | undefined
   const selected = computed(() => friends.value.find((friend) => friend.id === selectedId.value) ?? friends.value[0])
   const visibleFriends = computed(() => friends.value.filter((friend) => {
     const matches = `${friend.name} ${friend.preview}`.includes(query.value)
@@ -67,8 +68,8 @@ export function useFriendsWorkspace() {
   })
 
   function fromApi(relationship: FriendRelationship, conversation?: ConversationDto): WorkspaceFriend {
-    const name = relationship.nickname || relationship.username || `好友 ${relationship.userId}`
-    return { id: String(relationship.userId), userId: relationship.userId, conversationId: conversation?.id, name, initial: [...name][0] ?? '?', online: relationship.online, time: conversation ? formatTime(conversation.updatedAt) : '', updatedAt: conversation?.updatedAt, preview: conversation?.lastContent ?? '开始一段新的对话', unread: 0, trip: '好友对话', tripMeta: '行程信息由好友资料服务提供', tags: [], messages: [], pinned: false, muted: false }
+    const name = relationship.remark || relationship.nickname || relationship.username || `好友 ${relationship.userId}`
+    return { id: String(relationship.userId), userId: relationship.userId, conversationId: conversation?.id, name, initial: [...name][0] ?? '?', online: relationship.online, time: conversation ? formatTime(conversation.updatedAt) : '', updatedAt: conversation?.updatedAt, preview: conversation?.lastContent ?? '开始一段新的对话', unread: 0, trip: '好友对话', tripMeta: '行程信息由好友资料服务提供', tags: [], messages: [], pinned: conversation?.pinned ?? false, muted: conversation?.muted ?? false }
   }
 
   function fromMessage(message: MessageDto, peerUserId?: number): WorkspaceMessage {
@@ -83,7 +84,7 @@ export function useFriendsWorkspace() {
       const [relationships, conversations] = await Promise.all([friendsApi.listFriends(), friendsApi.listConversations()])
       const conversationByUser = new Map(conversations.map((conversation) => [conversation.otherUserId, conversation]))
       friends.value = relationships.map((relationship) => fromApi(relationship, conversationByUser.get(relationship.userId)))
-      selectedId.value = friends.value[0]?.id ?? ''
+      if (!friends.value.some((friend) => friend.id === selectedId.value)) selectedId.value = friends.value[0]?.id ?? ''
       usingFallback.value = false
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : '好友加载失败'
@@ -93,6 +94,31 @@ export function useFriendsWorkspace() {
       loading.value = false
     }
   }
+
+  function startPresenceRefresh() {
+    if (MOCK_MODE || refreshTimer) return
+    refreshTimer = setInterval(() => { void refreshPresence() }, 30_000)
+  }
+
+  async function refreshPresence() {
+    if (MOCK_MODE || usingFallback.value) return
+    try {
+      const relationships = await friendsApi.listFriends()
+      const onlineByUser = new Map(relationships.map((relationship) => [String(relationship.userId), relationship.online]))
+      friends.value = friends.value.map((friend) => onlineByUser.has(friend.id)
+        ? { ...friend, online: onlineByUser.get(friend.id) ?? false }
+        : friend)
+    } catch {
+      // Keep the last known state when a transient refresh fails.
+    }
+  }
+
+  function stopPresenceRefresh() {
+    if (refreshTimer) clearInterval(refreshTimer)
+    refreshTimer = undefined
+  }
+
+  onScopeDispose(stopPresenceRefresh)
 
   async function selectFriend(friend: WorkspaceFriend) {
     selectedId.value = friend.id
@@ -161,5 +187,20 @@ export function useFriendsWorkspace() {
     selected.value.muted = next
   }
 
-  return { friends, query, filter, selectedId, draft, detailsOpen, loading, usingFallback, error, selected, visibleFriends, load, selectFriend, sendMessage, togglePinned, toggleMuted }
+  async function saveRemark(value: string) {
+    if (!selected.value) return
+    const text = value.trim()
+    if (text.length > 50 || /[\r\n<>]/.test(text)) { error.value = '备注最多50个字符且不能换行或包含HTML'; return }
+    if (usingFallback.value) return
+    const updated = await friendsApi.saveRemark(Number(selected.value.id), text)
+    const index = friends.value.findIndex((friend) => friend.id === selected.value?.id)
+    if (index >= 0) {
+      const friend = friends.value[index]
+      const name = updated.remark || updated.nickname || updated.username || `好友 ${updated.userId}`
+      friend.name = name
+      friend.initial = [...name][0] ?? '?'
+    }
+  }
+
+  return { friends, query, filter, selectedId, draft, detailsOpen, loading, usingFallback, error, selected, visibleFriends, load, startPresenceRefresh, stopPresenceRefresh, selectFriend, sendMessage, togglePinned, toggleMuted, saveRemark }
 }

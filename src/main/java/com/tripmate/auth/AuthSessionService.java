@@ -67,11 +67,33 @@ public class AuthSessionService {
 
     /** Revokes a token if present. Missing/unknown tokens are intentionally idempotent. */
     public void revoke(String token) {
-        if (token != null && !token.isBlank()) { if (jdbc != null) jdbc.update("DELETE FROM auth_sessions WHERE token = ?", token); else fallbackSessions.remove(token); }
+        if (token == null || token.isBlank()) return;
+        Long userId = jdbc == null ? null : jdbc.query("SELECT user_id FROM auth_sessions WHERE token = ?", rs -> rs.next() ? rs.getLong(1) : null, token);
+        if (jdbc != null && userId != null) jdbc.update("DELETE FROM auth_sessions WHERE token = ?", token);
+        if (jdbc == null) {
+            Session removed = fallbackSessions.remove(token);
+            if (removed != null) userId = removed.userId();
+        }
+        markOfflineIfNoActiveSessions(userId);
     }
 
     public void revokeAllForUser(Long userId) {
-        if (jdbc != null) jdbc.update("DELETE FROM auth_sessions WHERE user_id = ?", userId); else fallbackSessions.entrySet().removeIf(e -> e.getValue().userId().equals(userId));
+        if (jdbc != null) {
+            jdbc.update("DELETE FROM auth_sessions WHERE user_id = ?", userId);
+            markOffline(userId);
+        } else {
+            fallbackSessions.entrySet().removeIf(e -> e.getValue().userId().equals(userId));
+        }
+    }
+
+    private void markOfflineIfNoActiveSessions(Long userId) {
+        if (userId == null || jdbc == null) return;
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM auth_sessions WHERE user_id = ? AND expires_at > CURRENT_TIMESTAMP", Integer.class, userId);
+        if (count != null && count == 0) markOffline(userId);
+    }
+
+    private void markOffline(Long userId) {
+        jdbc.update("UPDATE user_presence SET status = 'OFFLINE', last_seen_at = CURRENT_TIMESTAMP WHERE user_id = ?", userId);
     }
 
     private ApiException unauthorized() {
