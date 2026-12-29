@@ -9,6 +9,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.junit.jupiter.api.Test;
 
 class AuthSessionServiceTest {
@@ -45,6 +53,42 @@ class AuthSessionServiceTest {
 
         assertThrows(ApiException.class, () -> sessions.requireUserId(token));
         assertThrows(ApiException.class, () -> sessions.requireUserId("missing"));
+    }
+
+    @Test
+    void revokingLastDatabaseSessionMarksUserOffline() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<ResultSetExtractor<Long>>any(), eq("token"))).thenReturn(42L);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(42L))).thenReturn(0);
+        AuthSessionService sessions = new AuthSessionService(Clock.systemUTC(), jdbc);
+
+        sessions.revoke("token");
+
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("DELETE FROM auth_sessions"), eq("token"));
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("UPDATE user_presence SET status = 'OFFLINE'"), eq(42L));
+    }
+
+    @Test
+    void revokingOneOfSeveralDatabaseSessionsKeepsUserOnline() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<ResultSetExtractor<Long>>any(), eq("token"))).thenReturn(42L);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(42L))).thenReturn(1);
+        AuthSessionService sessions = new AuthSessionService(Clock.systemUTC(), jdbc);
+
+        sessions.revoke("token");
+
+        verify(jdbc, never()).update(org.mockito.ArgumentMatchers.contains("UPDATE user_presence SET status = 'OFFLINE'"), eq(42L));
+    }
+
+    @Test
+    void revokingAllSessionsMarksUserOffline() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthSessionService sessions = new AuthSessionService(Clock.systemUTC(), jdbc);
+
+        sessions.revokeAllForUser(42L);
+
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("DELETE FROM auth_sessions WHERE user_id"), eq(42L));
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("UPDATE user_presence SET status = 'OFFLINE'"), eq(42L));
     }
 
     private static final class MutableClock extends Clock {

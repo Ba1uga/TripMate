@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -83,6 +84,13 @@ public class FriendController {
             @PathVariable Long id) {
         friends.remove(currentUser(authorization), id);
         return ApiResponse.ok(null);
+    }
+
+    @PutMapping("/friends/{id}/remark")
+    public ApiResponse<FriendResponses.Relationship> remark(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long id, @RequestBody FriendRequests.Remark request) {
+        return ApiResponse.ok(friends.remark(currentUser(authorization), id, request.remark()));
     }
 
     private Long currentUser(String authorization) {

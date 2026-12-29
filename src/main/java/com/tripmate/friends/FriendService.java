@@ -51,12 +51,14 @@ public class FriendService {
         String sql = """
                 SELECT f.id, f.requester_id, f.addressee_id, f.status, f.created_at, f.responded_at,
                        u.id AS user_id, u.username, u.nickname, u.avatar_url,
-                       COALESCE(p.status = 'ONLINE' AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes', false) AS online
+                       COALESCE(p.status = 'ONLINE' AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes', false) AS online,
+                       COALESCE(fr.remark, '') AS remark
                  FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
                  LEFT JOIN user_presence p ON p.user_id = u.id
+                 LEFT JOIN friend_remarks fr ON fr.owner_user_id = ? AND fr.friend_user_id = u.id
                 WHERE (f.requester_id = ? OR f.addressee_id = ?)
                 """;
-        List<Object> args = new ArrayList<>(List.of(userId, userId, userId));
+        List<Object> args = new ArrayList<>(List.of(userId, userId, userId, userId));
         if (status != null) {
             sql += " AND f.status = ?";
             args.add(status);
@@ -155,6 +157,19 @@ public class FriendService {
         ensureNotVisible(relationshipId, userId);
     }
 
+    @Transactional
+    public FriendResponses.Relationship remark(Long userId, Long relationshipId, String value) {
+        auth.me(userId);
+        String remark = value == null ? "" : value.strip();
+        if (remark.length() > 50 || remark.contains("\n") || remark.contains("\r") || remark.contains("<") || remark.contains(">")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REMARK", "好友备注最多50个字符且不能包含换行或HTML");
+        }
+        Long friendId = jdbc.queryForObject("SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END FROM friends WHERE id = ? AND status = 'ACCEPTED' AND (requester_id = ? OR addressee_id = ?)", Long.class, userId, relationshipId, userId, userId);
+        if (remark.isEmpty()) jdbc.update("DELETE FROM friend_remarks WHERE owner_user_id = ? AND friend_user_id = ?", userId, friendId);
+        else jdbc.update("INSERT INTO friend_remarks(owner_user_id, friend_user_id, remark) VALUES(?,?,?) ON CONFLICT(owner_user_id,friend_user_id) DO UPDATE SET remark=excluded.remark, updated_at=CURRENT_TIMESTAMP", userId, friendId, remark);
+        return findForUser(relationshipId, userId);
+    }
+
     private void ensureNotVisible(Long id, Long userId) {
         Boolean visible = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM friends WHERE id = ? AND (requester_id = ? OR addressee_id = ?))
@@ -168,12 +183,14 @@ public class FriendService {
         return jdbc.query("""
                 SELECT f.id, f.requester_id, f.addressee_id, f.status, f.created_at, f.responded_at,
                         u.id AS user_id, u.username, u.nickname, u.avatar_url,
-                        COALESCE(p.status = 'ONLINE' AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes', false) AS online
+                        COALESCE(p.status = 'ONLINE' AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes', false) AS online,
+                        COALESCE(fr.remark, '') AS remark
                  FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
                  LEFT JOIN user_presence p ON p.user_id = u.id
+                 LEFT JOIN friend_remarks fr ON fr.owner_user_id = ? AND fr.friend_user_id = u.id
                 WHERE f.id = ? AND (f.requester_id = ? OR f.addressee_id = ?)
                 """, this::mapRelationship, userId, id, userId, userId).stream().findFirst()
-                 .orElseThrow(this::requestUnavailable);
+                .orElseThrow(this::requestUnavailable);
     }
 
     private void requireActiveUser(Long userId) {
@@ -190,7 +207,7 @@ public class FriendService {
     private FriendResponses.Relationship mapRelationship(ResultSet rs, int rowNum) throws SQLException {
         return new FriendResponses.Relationship(rs.getLong("id"), rs.getLong("user_id"), rs.getString("username"),
                 rs.getString("nickname"), rs.getString("avatar_url"), rs.getString("status"), rs.getLong("requester_id"),
-                rs.getLong("addressee_id"), instant(rs.getTimestamp("created_at")), instant(rs.getTimestamp("responded_at")), rs.getBoolean("online"));
+                rs.getLong("addressee_id"), instant(rs.getTimestamp("created_at")), instant(rs.getTimestamp("responded_at")), rs.getBoolean("online"), rs.getString("remark"));
     }
 
     private static Instant instant(Timestamp timestamp) {
