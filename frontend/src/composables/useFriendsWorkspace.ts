@@ -13,6 +13,7 @@ export interface WorkspaceMessage {
 export interface WorkspaceFriend {
   id: string
   userId?: number
+  relationshipId?: number
   conversationId?: number
   name: string
   initial: string
@@ -69,7 +70,7 @@ export function useFriendsWorkspace() {
 
   function fromApi(relationship: FriendRelationship, conversation?: ConversationDto): WorkspaceFriend {
     const name = relationship.remark || relationship.nickname || relationship.username || `好友 ${relationship.userId}`
-    return { id: String(relationship.userId), userId: relationship.userId, conversationId: conversation?.id, name, initial: [...name][0] ?? '?', online: relationship.online, time: conversation ? formatTime(conversation.updatedAt) : '', updatedAt: conversation?.updatedAt, preview: conversation?.lastContent ?? '开始一段新的对话', unread: 0, trip: '好友对话', tripMeta: '行程信息由好友资料服务提供', tags: [], messages: [], pinned: conversation?.pinned ?? false, muted: conversation?.muted ?? false }
+    return { id: String(relationship.userId), userId: relationship.userId, relationshipId: relationship.id, conversationId: conversation?.id, name, initial: [...name][0] ?? '?', online: relationship.online, time: conversation ? formatTime(conversation.updatedAt) : '', updatedAt: conversation?.updatedAt, preview: conversation?.lastContent ?? '开始一段新的对话', unread: 0, trip: '好友对话', tripMeta: '行程信息由好友资料服务提供', tags: [], messages: [], pinned: conversation?.pinned ?? false, muted: conversation?.muted ?? false }
   }
 
   function fromMessage(message: MessageDto, peerUserId?: number): WorkspaceMessage {
@@ -192,7 +193,7 @@ export function useFriendsWorkspace() {
     const text = value.trim()
     if (text.length > 50 || /[\r\n<>]/.test(text)) { error.value = '备注最多50个字符且不能换行或包含HTML'; return }
     if (usingFallback.value) return
-    const updated = await friendsApi.saveRemark(Number(selected.value.id), text)
+    const updated = await friendsApi.saveRemark(selected.value.relationshipId ?? Number(selected.value.id), text)
     const index = friends.value.findIndex((friend) => friend.id === selected.value?.id)
     if (index >= 0) {
       const friend = friends.value[index]
