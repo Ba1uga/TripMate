@@ -189,7 +189,7 @@ public class FriendService {
                  LEFT JOIN user_presence p ON p.user_id = u.id
                  LEFT JOIN friend_remarks fr ON fr.owner_user_id = ? AND fr.friend_user_id = u.id
                 WHERE f.id = ? AND (f.requester_id = ? OR f.addressee_id = ?)
-                """, this::mapRelationship, userId, id, userId, userId).stream().findFirst()
+                """, this::mapRelationship, userId, userId, id, userId, userId).stream().findFirst()
                 .orElseThrow(this::requestUnavailable);
     }
 
