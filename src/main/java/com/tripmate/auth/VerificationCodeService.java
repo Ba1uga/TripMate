@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,13 +78,87 @@ public class VerificationCodeService {
     }
     private String json(String value) { return value.replace("\\", "\\\\").replace("\"", "\\\""); }
     public void verify(String username, String purpose, String code) {
-        String key = username.trim().toLowerCase()+":"+purpose;
+        String normalizedUsername = username.trim().toLowerCase();
+        String key = normalizedUsername+":"+purpose;
         Entry e = codes.get(key);
+        if (e == null) {
+            e = loadPersistedCode(normalizedUsername, purpose);
+            if (e != null) {
+                Entry existing = codes.putIfAbsent(key, e);
+                if (existing != null) e = existing;
+            }
+        }
         if (e == null || !Instant.now().isBefore(e.sentAt.plusSeconds(300)) || e.attempts >= 5 || !e.code.equals(code)) {
-            if (e != null && e.attempts < 5) codes.computeIfPresent(key, (k, current) -> new Entry(current.code, current.sentAt, current.attempts + 1));
+            if (e != null && e.attempts < 5) {
+                Entry updated = codes.computeIfPresent(key,
+                        (k, current) -> new Entry(current.code, current.sentAt, current.attempts + 1));
+                if (updated != null && updated.attempts >= 5) removePersistedCode(normalizedUsername, purpose, updated.code);
+            }
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "验证码错误或已过期");
         }
         codes.remove(key, e);
+        removePersistedCode(normalizedUsername, purpose, e.code);
+    }
+
+    private void removePersistedCode(String username, String purpose, String code) {
+        if (codeDir == null || codeDir.isBlank()) return;
+        try (Stream<Path> files = Files.list(Path.of(codeDir))) {
+            files.filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .filter(path -> {
+                        PersistedCode persisted = readCodeFile(path);
+                        return persisted != null && persisted.username().equals(username)
+                                && persisted.purpose().equals(purpose) && persisted.code().equals(code);
+                    })
+                    .forEach(path -> {
+                        try { Files.deleteIfExists(path); } catch (Exception ignored) {}
+                    });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private Entry loadPersistedCode(String username, String purpose) {
+        if (codeDir == null || codeDir.isBlank()) return null;
+        try (Stream<Path> files = Files.list(Path.of(codeDir))) {
+            return files.filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .sorted((left, right) -> {
+                        try {
+                            return Files.getLastModifiedTime(right).compareTo(Files.getLastModifiedTime(left));
+                        } catch (Exception ignored) {
+                            return 0;
+                        }
+                    })
+                    .map(this::readCodeFile)
+                    .filter(entry -> entry != null && entry.username().equals(username)
+                            && entry.purpose().equals(purpose))
+                    .findFirst()
+                    .map(entry -> new Entry(entry.code(), entry.sentAt(), entry.attempts()))
+                    .orElse(null);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private PersistedCode readCodeFile(Path path) {
+        try {
+            String json = Files.readString(path, StandardCharsets.UTF_8);
+            String username = value(json, "username");
+            String purpose = value(json, "purpose");
+            String code = value(json, "code");
+            if (username == null || purpose == null || code == null) return null;
+            return new PersistedCode(username.toLowerCase(), purpose, code,
+                    Files.getLastModifiedTime(path).toInstant(), 0);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private String value(String json, String key) {
+        String marker = "\"" + key + "\":\"";
+        int start = json.indexOf(marker);
+        if (start < 0) return null;
+        start += marker.length();
+        int end = json.indexOf('"', start);
+        return end < 0 ? null : json.substring(start, end);
     }
     public String createResetToken(String username) {
         String token = java.util.UUID.randomUUID().toString();
@@ -98,4 +173,5 @@ public class VerificationCodeService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", "重置凭据错误或已过期");
     }
     private record Entry(String code, Instant sentAt, int attempts) {}
+    private record PersistedCode(String username, String purpose, String code, Instant sentAt, int attempts) {}
 }

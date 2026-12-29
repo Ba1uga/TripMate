@@ -13,6 +13,7 @@ target/
 *.log
 *.err
 *.out
+runtime-codes/
 application-local.properties
 application-*.local.properties
 application-secret.properties

@@ -63,10 +63,10 @@ class AuthControllerTest {
     @Test
     void codeLoginUsesVerifiedCodeAndDedicatedServicePath() throws Exception {
         mvc.perform(post("/api/v1/auth/code/login").contentType("application/json")
-                        .content("{\"username\":\"a@example.com\",\"code\":\"123456\"}"))
+                        .content("{\"username\":\"a@example.com\",\"code\":\"123456\",\"keepSession\":false}"))
                 .andExpect(status().isOk());
         verify(codes).verify("a@example.com", "login", "123456");
-        verify(auth).loginByCode("a@example.com");
+        verify(auth).loginByCode("a@example.com", false);
     }
 
     @Test
