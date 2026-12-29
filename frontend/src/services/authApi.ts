@@ -31,6 +31,16 @@ async function request<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const authApi = {
+  async me(token: string) {
+    const response = await fetch('/api/v1/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const payload = await response.json().catch(() => null) as ApiEnvelope<unknown> | null
+    if (!response.ok || !payload || payload.code !== 0) {
+      throw new Error(payload?.message || '登录状态已失效')
+    }
+    return payload.data
+  },
   sendCode(username: string, purpose: string) {
     return request<null>('/api/v1/auth/code/send', { username, purpose })
   },

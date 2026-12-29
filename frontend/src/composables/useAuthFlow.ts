@@ -209,9 +209,11 @@ export function useAuthFlow() {
       if (mode.value === 'password') {
         saveSession(await authApi.login(account.value.trim(), password.value, remember.value && keepSession.value))
         setStatus('登录成功，准备好出发了吗？', 'success')
+        window.location.hash = '#/'
       } else if (mode.value === 'code') {
         saveSession(await authApi.loginByCode(account.value.trim(), code.value.trim(), remember.value && keepSession.value))
         setStatus('登录成功，准备好出发了吗？', 'success')
+        window.location.hash = '#/'
       } else if (mode.value === 'signup') {
         saveSession(await authApi.register({
           username: account.value.trim(),
@@ -221,6 +223,7 @@ export function useAuthFlow() {
           agree: agree.value,
         }))
         setStatus('账号创建成功，旅程从这里开始。', 'success')
+        window.location.hash = '#/'
       } else if (resetStep.value === 0) {
         const result = await authApi.verifyPasswordReset(account.value.trim(), code.value.trim())
         resetToken.value = result.resetToken
