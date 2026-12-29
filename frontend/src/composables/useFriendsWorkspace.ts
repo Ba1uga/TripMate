@@ -29,7 +29,8 @@ export interface WorkspaceFriend {
   muted: boolean
 }
 
-const MOCK_MODE = import.meta.env.VITE_FRIENDS_MOCK !== 'false'
+// Real friend data is the default; enable mock data explicitly for visual demos.
+const MOCK_MODE = import.meta.env.VITE_FRIENDS_MOCK === 'true'
 const mockFriends: WorkspaceFriend[] = [
   { id: 'zhou', name: '周野', initial: '周', online: true, time: '09:42', preview: '下次一起去杭州？', unread: 2, trip: '杭州秋日小组', tripMeta: '10 月 18—20 日 · 4 位同行者', tags: ['周末出发', '喜欢慢游', '预算友好'], pinned: false, muted: false, messages: [{ from: 'them', text: '你看到杭州那个周末计划了吗？', time: '09:35' }, { from: 'me', text: '看到了！如果周六出发，我可以一起。', time: '09:38', read: true }, { from: 'them', text: '太好了，我把路线和预算再整理一下。我们晚点一起看？', time: '09:42' }] },
   { id: 'lin', name: '林小满', initial: '林', online: true, time: '昨天', preview: '我把苏州的路线发你了', unread: 1, trip: '苏州慢游 · 周末两日', tripMeta: '6 月 14—15 日 · 3 位同行者', tags: ['古城散步', '咖啡店', '慢节奏'], pinned: false, muted: false, messages: [{ from: 'them', text: '苏州那家民宿我问过啦，周末还有房。', time: '昨天 20:16' }, { from: 'me', text: '太好啦，我把路线也同步到计划里。', time: '昨天 20:22', read: true }] },
@@ -67,7 +68,7 @@ export function useFriendsWorkspace() {
 
   function fromApi(relationship: FriendRelationship, conversation?: ConversationDto): WorkspaceFriend {
     const name = relationship.nickname || relationship.username || `好友 ${relationship.userId}`
-    return { id: String(relationship.userId), userId: relationship.userId, conversationId: conversation?.id, name, initial: [...name][0] ?? '?', online: false, time: conversation ? formatTime(conversation.updatedAt) : '', updatedAt: conversation?.updatedAt, preview: conversation?.lastContent ?? '开始一段新的对话', unread: 0, trip: '好友对话', tripMeta: '行程信息由好友资料服务提供', tags: [], messages: [], pinned: false, muted: false }
+    return { id: String(relationship.userId), userId: relationship.userId, conversationId: conversation?.id, name, initial: [...name][0] ?? '?', online: relationship.online, time: conversation ? formatTime(conversation.updatedAt) : '', updatedAt: conversation?.updatedAt, preview: conversation?.lastContent ?? '开始一段新的对话', unread: 0, trip: '好友对话', tripMeta: '行程信息由好友资料服务提供', tags: [], messages: [], pinned: false, muted: false }
   }
 
   function fromMessage(message: MessageDto, peerUserId?: number): WorkspaceMessage {

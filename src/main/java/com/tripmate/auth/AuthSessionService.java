@@ -1,37 +1,48 @@
 package com.tripmate.auth;
 
 import com.tripmate.common.ApiException;
-import java.util.Map;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.sql.Timestamp;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** Temporary service-local sessions. Replace with a shared expiring token store before multi-instance deployment. */
 @Service
 public class AuthSessionService {
     private static final Duration SESSION_TTL = Duration.ofHours(8);
     private static final Duration CLEANUP_INTERVAL = Duration.ofMinutes(5);
-    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final Clock clock;
-    private volatile Instant lastCleanup = Instant.MIN;
+    private final JdbcTemplate jdbc;
+    private final Map<String, Session> fallbackSessions = new ConcurrentHashMap<>();
 
     public AuthSessionService() {
-        this(Clock.systemUTC());
+        this(Clock.systemUTC(), null);
     }
 
-    public AuthSessionService(Clock clock) {
-        this.clock = clock;
+    @Autowired
+    public AuthSessionService(JdbcTemplate jdbc) {
+        this(Clock.systemUTC(), jdbc);
     }
+
+    public AuthSessionService(Clock clock, JdbcTemplate jdbc) {
+        this.clock = clock;
+        this.jdbc = jdbc;
+    }
+    public AuthSessionService(Clock clock) { this(clock, null); }
 
     public String create(Long userId) { return create(userId, false); }
     public String create(Long userId, boolean keepSession) {
-        cleanupIfDue();
         String token = UUID.randomUUID().toString();
-        sessions.put(token, new Session(userId, Instant.now(clock).plus(keepSession ? Duration.ofDays(30) : SESSION_TTL)));
+        Instant expiresAt = Instant.now(clock).plus(keepSession ? Duration.ofDays(30) : SESSION_TTL);
+        if (jdbc != null) jdbc.update("INSERT INTO auth_sessions(token,user_id,expires_at) VALUES (?,?,?)", token, userId, Timestamp.from(expiresAt));
+        else fallbackSessions.put(token, new Session(userId, expiresAt));
         return token;
     }
 
@@ -39,38 +50,28 @@ public class AuthSessionService {
         if (token == null || token.isBlank()) {
             throw unauthorized();
         }
-        cleanupIfDue();
-        Session session = sessions.get(token);
-        if (session == null) {
+        Session session = fallbackSessions.get(token);
+        if (jdbc == null && session != null && !session.expiresAt().isAfter(Instant.now(clock))) {
+            fallbackSessions.remove(token, session);
+            session = null;
+        }
+        Long userId = jdbc == null ? (session == null ? null : session.userId()) : jdbc.query("SELECT user_id FROM auth_sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP", rs -> rs.next() ? rs.getLong(1) : null, token);
+        if (userId == null) {
             throw unauthorized();
         }
-        if (!Instant.now(clock).isBefore(session.expiresAt())) {
-            sessions.remove(token, session);
-            throw unauthorized();
+        if (jdbc != null) {
+            jdbc.update("INSERT INTO user_presence(user_id,last_seen_at,status) VALUES (?,CURRENT_TIMESTAMP,'ONLINE') ON CONFLICT (user_id) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at, status = 'ONLINE'", userId);
         }
-        return session.userId();
+        return userId;
     }
 
     /** Revokes a token if present. Missing/unknown tokens are intentionally idempotent. */
     public void revoke(String token) {
-        cleanupIfDue();
-        if (token != null && !token.isBlank()) {
-            sessions.remove(token);
-        }
+        if (token != null && !token.isBlank()) { if (jdbc != null) jdbc.update("DELETE FROM auth_sessions WHERE token = ?", token); else fallbackSessions.remove(token); }
     }
 
     public void revokeAllForUser(Long userId) {
-        cleanupIfDue();
-        sessions.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
-    }
-
-    private void cleanupIfDue() {
-        Instant now = Instant.now(clock);
-        if (!lastCleanup.equals(Instant.MIN) && now.isBefore(lastCleanup.plus(CLEANUP_INTERVAL))) {
-            return;
-        }
-        lastCleanup = now;
-        sessions.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt()));
+        if (jdbc != null) jdbc.update("DELETE FROM auth_sessions WHERE user_id = ?", userId); else fallbackSessions.entrySet().removeIf(e -> e.getValue().userId().equals(userId));
     }
 
     private ApiException unauthorized() {
@@ -78,4 +79,5 @@ public class AuthSessionService {
     }
 
     private record Session(Long userId, Instant expiresAt) {}
+
 }
