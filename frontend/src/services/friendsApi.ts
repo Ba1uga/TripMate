@@ -15,6 +15,7 @@ export interface FriendRelationship {
   addresseeId: number
   createdAt: string
   respondedAt: string | null
+  online: boolean
 }
 
 export interface FriendUserMatch {

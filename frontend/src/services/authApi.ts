@@ -1,4 +1,4 @@
-import type { ApiEnvelope, Authenticated } from '../types/auth'
+import type { ApiEnvelope, Authenticated, User } from '../types/auth'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
@@ -31,7 +31,7 @@ async function request<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const authApi = {
-  async me(token: string) {
+  async me(token: string): Promise<User> {
     const response = await fetch('/api/v1/me', {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -39,7 +39,7 @@ export const authApi = {
     if (!response.ok || !payload || payload.code !== 0) {
       throw new Error(payload?.message || '登录状态已失效')
     }
-    return payload.data
+    return payload.data as User
   },
   sendCode(username: string, purpose: string) {
     return request<null>('/api/v1/auth/code/send', { username, purpose })

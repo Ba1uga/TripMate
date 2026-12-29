@@ -50,8 +50,10 @@ public class FriendService {
     private List<FriendResponses.Relationship> listRelationships(Long userId, String status, String direction) {
         String sql = """
                 SELECT f.id, f.requester_id, f.addressee_id, f.status, f.created_at, f.responded_at,
-                       u.id AS user_id, u.username, u.nickname, u.avatar_url
-                FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+                       u.id AS user_id, u.username, u.nickname, u.avatar_url,
+                       COALESCE(p.status = 'ONLINE' AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes', false) AS online
+                 FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+                 LEFT JOIN user_presence p ON p.user_id = u.id
                 WHERE (f.requester_id = ? OR f.addressee_id = ?)
                 """;
         List<Object> args = new ArrayList<>(List.of(userId, userId, userId));
@@ -165,8 +167,10 @@ public class FriendService {
     private FriendResponses.Relationship findForUser(Long id, Long userId) {
         return jdbc.query("""
                 SELECT f.id, f.requester_id, f.addressee_id, f.status, f.created_at, f.responded_at,
-                       u.id AS user_id, u.username, u.nickname, u.avatar_url
-                FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+                        u.id AS user_id, u.username, u.nickname, u.avatar_url,
+                        COALESCE(p.status = 'ONLINE' AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes', false) AS online
+                 FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+                 LEFT JOIN user_presence p ON p.user_id = u.id
                 WHERE f.id = ? AND (f.requester_id = ? OR f.addressee_id = ?)
                 """, this::mapRelationship, userId, id, userId, userId).stream().findFirst()
                  .orElseThrow(this::requestUnavailable);
@@ -186,7 +190,7 @@ public class FriendService {
     private FriendResponses.Relationship mapRelationship(ResultSet rs, int rowNum) throws SQLException {
         return new FriendResponses.Relationship(rs.getLong("id"), rs.getLong("user_id"), rs.getString("username"),
                 rs.getString("nickname"), rs.getString("avatar_url"), rs.getString("status"), rs.getLong("requester_id"),
-                rs.getLong("addressee_id"), instant(rs.getTimestamp("created_at")), instant(rs.getTimestamp("responded_at")));
+                rs.getLong("addressee_id"), instant(rs.getTimestamp("created_at")), instant(rs.getTimestamp("responded_at")), rs.getBoolean("online"));
     }
 
     private static Instant instant(Timestamp timestamp) {

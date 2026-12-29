@@ -1,5 +1,6 @@
 import type { PendingAction, PendingActionDecision, WorkbenchSnapshot } from '../types/workbench'
-const MOCK_MODE = import.meta.env.VITE_WORKBENCH_MOCK !== 'false'
+// Real workbench data is the default; enable mock data explicitly for visual demos.
+const MOCK_MODE = import.meta.env.VITE_WORKBENCH_MOCK === 'true'
 const mockSnapshot: WorkbenchSnapshot = {
   user: { name: '林小满', email: 'user@example.com', initial: '林' },
   journey: { title: '苏州慢游 · 周末两日', subtitle: '从想法到出发，大家正在一起把这段周末安排得更适合彼此。', status: '收集偏好', phases: [{ label: '发起', detail: '已完成', state: 'done' }, { label: '邀请', detail: '3 位同行', state: 'done' }, { label: '偏好', detail: '等你填写', state: 'current' }, { label: '确认', detail: '待开始', state: 'upcoming' }], facts: [{ label: '出发时间', value: '6月14—15日' }, { label: '活动地点', value: '苏州 · 周末两日' }, { label: '共同预算', value: '待大家填写' }], members: [{ id: 'lin', name: '林小满', initial: '林', role: '发起人', detail: '已填写偏好', state: '已完成', tone: 'ink' }, { id: 'zhou', name: '周野', initial: '周', role: '同行者', detail: '已填写偏好', state: '已完成', tone: 'peach' }, { id: 'xu', name: '许一禾', initial: '许', role: '同行者', detail: '还差预算偏好', state: '进行中', tone: 'blue' }], totalPeople: 4, completedPeople: 2 },
