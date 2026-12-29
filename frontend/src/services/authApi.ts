@@ -3,11 +3,24 @@ import type { ApiEnvelope, Authenticated } from '../types/auth'
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 async function request<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
-  })
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 15000)
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('请求超时：后端验证码服务未在 15 秒内响应')
+    }
+    throw error
+  } finally {
+    window.clearTimeout(timeout)
+  }
   const payload = await response.json().catch(() => null) as ApiEnvelope<T> | null
 
   if (!response.ok || !payload || payload.code !== 0) {
@@ -26,8 +39,8 @@ export const authApi = {
     return request<Authenticated>('/api/v1/auth/login', { username, password, keepSession })
   },
 
-  loginByCode(username: string, code: string) {
-    return request<Authenticated>('/api/v1/auth/code/login', { username, code })
+  loginByCode(username: string, code: string, keepSession: boolean) {
+    return request<Authenticated>('/api/v1/auth/code/login', { username, code, keepSession })
   },
 
   register(input: { username: string; nickname: string; password: string; code: string; agree: boolean }) {

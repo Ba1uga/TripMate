@@ -125,3 +125,11 @@
 - 前端：`pnpm install --ignore-scripts`、`pnpm run build`；认证页真实调用接口；路由守卫、loading/empty/error 状态；桌面与窄屏检查。
 - 推荐：硬约束一票否决、平均+最低满意度、分歧惩罚、无可行结果解释和隐私裁剪必须有测试。
 - 每个切片完成后再进入下一页，保留可运行主干，不把 P1 扩展提前到 P0 闭环之前。
+
+## 8. TripMate 工作台预览迁移记录（2026-12-29）
+
+- 已将工作区预览 `tripmate-hq-preview.html` 迁入 `frontend/src`，工作台拆为页面、侧栏、顶栏、旅程摘要、待办队列、同行者、动态和提示组件；领域类型、工作台状态 composable、API 适配器与样式分别维护。
+- `frontend/src/App.vue` 默认展示工作台，`#/auth` 展示现有认证页；hash 变化会即时切换页面。品牌图位于 `frontend/public/assets/tripmate-logo.png`。
+- 工作台数据由 `frontend/src/services/workbenchApi.ts` 提供。默认 mock 模式开启；设 `VITE_WORKBENCH_MOCK=false` 才调用预留的 `GET /api/v1/workbench/summary` 和 `POST /api/v1/workbench/actions/{id}`。这两个工作台接口当前未在后端实现，接入前需按真实好友申请、群邀请与活动更新资源分别定稿请求/响应 DTO、权限及错误语义，不能把原型请求视为已联调。
+- API envelope 使用现有 `{code: 0, message, data}` 成功约定。当前原型的接受/拒绝统一走工作台 action 适配层，后端实现时应映射到现有好友请求/群邀请接口，并只在服务成功后更新待办状态。
+- 验证：在 `frontend` 目录运行 `pnpm run build`，`vue-tsc --noEmit` 与 Vite production build 均通过；产物生成于 `frontend/dist`。尚未完成真实后端工作台接口联调与浏览器视觉验收。

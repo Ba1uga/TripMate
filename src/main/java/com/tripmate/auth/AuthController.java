@@ -48,7 +48,7 @@ public class AuthController {
     @PostMapping("/auth/code/login")
     public ApiResponse<AuthResponses.Authenticated> codeLogin(@Valid @RequestBody AuthRequests.CodeLogin request) {
         codes.verify(request.username(), "login", request.code());
-        return ApiResponse.ok(auth.loginByCode(request.username()));
+        return ApiResponse.ok(auth.loginByCode(request.username(), request.keepSession()));
     }
 
     @PostMapping("/auth/password/verify")

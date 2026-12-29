@@ -46,11 +46,15 @@ public class AuthService {
     }
 
     public AuthResponses.Authenticated loginByCode(String username) {
+        return loginByCode(username, false);
+    }
+
+    public AuthResponses.Authenticated loginByCode(String username, boolean keepSession) {
         UserRow user = findUser(username);
         if (user == null || user.verifiedAt() == null)
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "账号或验证码错误");
         if (!"ACTIVE".equals(user.status())) throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号已停用");
-        return new AuthResponses.Authenticated(sessions.create(user.id()), "TEMPORARY_MEMORY", user.view());
+        return new AuthResponses.Authenticated(sessions.create(user.id(), keepSession), "TEMPORARY_MEMORY", user.view());
     }
 
     public boolean isVerifiedContact(String username) {
