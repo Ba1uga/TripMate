@@ -19,7 +19,7 @@ public final class AuthRequests {
     }
 
     public record SendCode(@NotBlank @Size(max = 50) String username, @NotBlank String purpose) {}
-    public record CodeLogin(@NotBlank @Size(max = 50) String username, @NotBlank String code) {}
+    public record CodeLogin(@NotBlank @Size(max = 50) String username, @NotBlank String code, boolean keepSession) {}
     public record PasswordVerify(@NotBlank @Size(max = 50) String username, @NotBlank String code) {}
     public record PasswordReset(@NotBlank @Size(max = 50) String username, @NotBlank String resetToken,
             @NotBlank @Size(min = 8, max = 64) String password) {}

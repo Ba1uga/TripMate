@@ -71,7 +71,33 @@ class FriendControllerTest {
     }
 
     @Test
-    void mapsDuplicateRequestToConflict() throws Exception {
+    void searchesPublicProfilesAndListsIncomingRequests() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(friends.search(7L, "bob")).thenReturn(List.of(
+                new FriendResponses.UserMatch(9L, "bob", "小波", null, 19L, "PENDING", 9L, 7L)));
+        when(friends.listRequests(7L, "INCOMING", "PENDING")).thenReturn(List.of(relationship("PENDING")));
+
+        mvc.perform(get("/api/v1/users/search").param("q", "bob").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].userId").value(9))
+                .andExpect(jsonPath("$.data[0].relationshipId").value(19))
+                .andExpect(jsonPath("$.data[0].email").doesNotExist());
+        mvc.perform(get("/api/v1/friend-requests").param("direction", "INCOMING").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].status").value("PENDING"));
+    }
+
+    @Test
+    void removesFriendByAuthenticatedRelationshipId() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+
+        mvc.perform(delete("/api/v1/friends/19").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk());
+        verify(friends).remove(7L, 19L);
+    }
+
+    @Test
+    void mapsConflictingRequestToConflict() throws Exception {
         when(sessions.requireUserId("token")).thenReturn(7L);
         when(friends.create(eq(7L), any(FriendRequests.Create.class))).thenThrow(new ApiException(
                 HttpStatus.CONFLICT, "FRIEND_REQUEST_EXISTS", "好友申请或好友关系已存在"));

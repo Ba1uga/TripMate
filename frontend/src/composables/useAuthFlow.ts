@@ -3,6 +3,8 @@ import { authApi } from '../services/authApi'
 import type { AuthMode, Authenticated, ResetStep } from '../types/auth'
 
 const TOKEN_KEY = 'tripmate_token'
+const REMEMBER_KEY = 'tripmate_remember'
+const KEEP_SESSION_KEY = 'tripmate_keep_session'
 const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,64}$/
 
 export function useAuthFlow() {
@@ -16,8 +18,8 @@ export function useAuthFlow() {
   const signupConfirm = ref('')
   const resetPassword = ref('')
   const resetConfirm = ref('')
-  const remember = ref(false)
-  const keepSession = ref(false)
+  const remember = ref(localStorage.getItem(REMEMBER_KEY) === 'true')
+  const keepSession = ref(localStorage.getItem(KEEP_SESSION_KEY) === 'true')
   const agree = ref(false)
   const status = ref('')
   const statusTone = ref<'error' | 'success'>('error')
@@ -33,6 +35,12 @@ export function useAuthFlow() {
   })
   const resetToken = ref('')
   let cooldownTimer: number | undefined
+
+  const savedToken = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
+  if (savedToken) {
+    status.value = '已保留登录状态。'
+    statusTone.value = 'success'
+  }
 
   const isAuth = computed(() => mode.value === 'password' || mode.value === 'code')
   const needsCode = computed(() => mode.value === 'code' || mode.value === 'signup' || (mode.value === 'reset' && resetStep.value === 0))
@@ -186,7 +194,12 @@ export function useAuthFlow() {
   }
 
   function saveSession(auth: Authenticated) {
-    localStorage.setItem(TOKEN_KEY, auth.token)
+    const storage = remember.value ? localStorage : sessionStorage
+    const otherStorage = remember.value ? sessionStorage : localStorage
+    otherStorage.removeItem(TOKEN_KEY)
+    storage.setItem(TOKEN_KEY, auth.token)
+    localStorage.setItem(REMEMBER_KEY, String(remember.value))
+    localStorage.setItem(KEEP_SESSION_KEY, String(keepSession.value))
   }
 
   async function submit() {
@@ -197,7 +210,7 @@ export function useAuthFlow() {
         saveSession(await authApi.login(account.value.trim(), password.value, remember.value && keepSession.value))
         setStatus('登录成功，准备好出发了吗？', 'success')
       } else if (mode.value === 'code') {
-        saveSession(await authApi.loginByCode(account.value.trim(), code.value.trim()))
+        saveSession(await authApi.loginByCode(account.value.trim(), code.value.trim(), remember.value && keepSession.value))
         setStatus('登录成功，准备好出发了吗？', 'success')
       } else if (mode.value === 'signup') {
         saveSession(await authApi.register({

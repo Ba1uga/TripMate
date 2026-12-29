@@ -24,6 +24,8 @@ class VerificationCodeServiceTest {
         assertTrue(code.matches("\\d{6}"));
         service.verify("person@example.com", "signup", code);
         assertThrows(ApiException.class, () -> service.verify("person@example.com", "signup", code));
+        VerificationCodeService restartedService = new VerificationCodeService(directory.toString());
+        assertThrows(ApiException.class, () -> restartedService.verify("person@example.com", "signup", code));
     }
 
     @Test

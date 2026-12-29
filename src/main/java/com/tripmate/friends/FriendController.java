@@ -33,6 +33,21 @@ public class FriendController {
         return ApiResponse.ok(friends.list(currentUser(authorization), status));
     }
 
+    @GetMapping("/users/search")
+    public ApiResponse<List<FriendResponses.UserMatch>> search(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam("q") String query) {
+        return ApiResponse.ok(friends.search(currentUser(authorization), query));
+    }
+
+    @GetMapping("/friend-requests")
+    public ApiResponse<List<FriendResponses.Relationship>> listRequests(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(required = false) String direction,
+            @RequestParam(defaultValue = "PENDING") String status) {
+        return ApiResponse.ok(friends.listRequests(currentUser(authorization), direction, status));
+    }
+
     @PostMapping("/friend-requests")
     public ApiResponse<FriendResponses.Relationship> create(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
@@ -59,6 +74,14 @@ public class FriendController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable Long id) {
         friends.cancel(currentUser(authorization), id);
+        return ApiResponse.ok(null);
+    }
+
+    @DeleteMapping("/friends/{id}")
+    public ApiResponse<Void> remove(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long id) {
+        friends.remove(currentUser(authorization), id);
         return ApiResponse.ok(null);
     }
 
