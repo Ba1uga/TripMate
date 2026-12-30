@@ -22,8 +22,18 @@ public class DemandPreferenceController {
         return ApiResponse.ok(demands.get(sessions.requireUserId(token(authorization)), groupId));
     }
 
+    @GetMapping("/plan")
+    public ApiResponse<DemandResponses.Detail> getPlan(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId) {
+        return ApiResponse.ok(demands.get(sessions.requireUserId(token(authorization)), groupId));
+    }
+
     @PutMapping("/demand")
     public ApiResponse<DemandResponses.Detail> putDemand(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId, @Valid @RequestBody DemandRequests.Update request) {
+        return ApiResponse.ok(demands.put(sessions.requireUserId(token(authorization)), groupId, request));
+    }
+
+    @PutMapping("/plan")
+    public ApiResponse<DemandResponses.Detail> putPlan(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId, @Valid @RequestBody DemandRequests.Update request) {
         return ApiResponse.ok(demands.put(sessions.requireUserId(token(authorization)), groupId, request));
     }
 

@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +43,13 @@ public class GroupController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable Long groupId) {
         return ApiResponse.ok(groups.detail(sessions.requireUserId(bearerToken(authorization)), groupId));
+    }
+
+    @PatchMapping("/{groupId}")
+    public ApiResponse<GroupResponses.Summary> updatePlan(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long groupId, @Valid @RequestBody GroupRequests.UpdatePlan request) {
+        return ApiResponse.ok(groups.updatePlan(sessions.requireUserId(bearerToken(authorization)), groupId, request));
     }
 
     private String bearerToken(String authorization) {

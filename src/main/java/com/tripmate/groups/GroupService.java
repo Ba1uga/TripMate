@@ -73,6 +73,35 @@ public class GroupService {
                 group.status(), instant(group.createdAt()), instant(group.updatedAt()), members);
     }
 
+    @Transactional
+    public GroupResponses.Summary updatePlan(Long userId, Long groupId, GroupRequests.UpdatePlan request) {
+        auth.me(userId);
+        requireMembership(userId, groupId);
+        requireOwner(userId, groupId);
+        String status = jdbc.queryForObject("SELECT status FROM travel_groups WHERE id = ?", String.class, groupId);
+        if ("DISSOLVED".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动不能修改计划");
+        }
+        if (request.targetCity() == null && request.travelDate() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_UPDATE", "至少提供一个计划字段");
+        }
+        String city = request.targetCity() == null ? null : request.targetCity().trim();
+        if (request.targetCity() != null) {
+            jdbc.update("UPDATE travel_groups SET target_city = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", city, groupId);
+        }
+        if (request.travelDate() != null) {
+            jdbc.update("UPDATE travel_groups SET travel_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", request.travelDate(), groupId);
+        }
+        return summary(userId, groupId);
+    }
+
+    private void requireOwner(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id = ? AND user_id = ? AND role = 'OWNER' AND left_at IS NULL", Integer.class, groupId, userId);
+        if (count == null || count == 0) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "仅群主可修改活动计划");
+        }
+    }
+
     private GroupResponses.Summary summary(Long userId, Long groupId) {
         return jdbc.query("""
                 SELECT g.id, g.name, g.target_city, g.travel_date, g.status, gm.role,
