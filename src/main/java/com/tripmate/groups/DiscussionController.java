@@ -16,6 +16,11 @@ public class DiscussionController {
     public ApiResponse<DiscussionResponses.Page> messages(@RequestHeader(value=HttpHeaders.AUTHORIZATION,required=false) String authorization, @PathVariable Long groupId, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="50") int size) {
         return ApiResponse.ok(discussions.messages(sessions.requireUserId(token(authorization)), groupId, page, size));
     }
+
+    @GetMapping("/messages")
+    public ApiResponse<DiscussionResponses.Page> messagesV2(@RequestHeader(value=HttpHeaders.AUTHORIZATION,required=false) String authorization, @PathVariable Long groupId, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="50") int size) {
+        return ApiResponse.ok(discussions.messages(sessions.requireUserId(token(authorization)), groupId, page, size));
+    }
     @PostMapping
     public ApiResponse<DiscussionResponses.Message> send(@RequestHeader(value=HttpHeaders.AUTHORIZATION,required=false) String authorization, @PathVariable Long groupId, @Valid @RequestBody DiscussionRequests.Send request) {
         return ApiResponse.ok(discussions.send(sessions.requireUserId(token(authorization)), groupId, request));

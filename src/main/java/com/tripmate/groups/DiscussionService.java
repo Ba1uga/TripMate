@@ -2,8 +2,6 @@ package com.tripmate.groups;
 
 import com.tripmate.auth.AuthService;
 import com.tripmate.common.ApiException;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,14 +21,16 @@ public class DiscussionService {
                 "SELECT id,group_id,sender_id,content,client_message_id,created_at FROM discussion_messages WHERE group_id=? ORDER BY id DESC LIMIT ? OFFSET ?",
                 (r, n) -> new DiscussionResponses.Message(r.getLong(1), r.getLong(2), r.getLong(3), r.getString(4), r.getString(5), r.getTimestamp(6).toInstant()),
                 groupId, s, p * s);
-        return new DiscussionResponses.Page(items, p, s);
+        Long total = jdbc.queryForObject("SELECT count(*) FROM discussion_messages WHERE group_id=?", Long.class, groupId);
+        long count = total == null ? 0 : total;
+        return new DiscussionResponses.Page(items, p, s, count, (long) (p + 1) * s < count);
     }
 
     @Transactional
     public DiscussionResponses.Message send(Long userId, Long groupId, DiscussionRequests.Send request) {
         auth.me(userId); requireMembership(userId, groupId);
         String content = request.content().trim();
-        Long id = jdbc.queryForObject("INSERT INTO discussion_messages(group_id,sender_id,client_message_id,content) VALUES(?,?,?,?) ON CONFLICT(group_id,client_message_id) DO UPDATE SET content=discussion_messages.content RETURNING id", Long.class, groupId, userId, request.clientMessageId(), content);
+        Long id = jdbc.queryForObject("INSERT INTO discussion_messages(group_id,sender_id,client_message_id,content) VALUES(?,?,?,?) ON CONFLICT(group_id,sender_id,client_message_id) DO UPDATE SET content=discussion_messages.content RETURNING id", Long.class, groupId, userId, request.clientMessageId(), content);
         return jdbc.queryForObject("SELECT id,group_id,sender_id,content,client_message_id,created_at FROM discussion_messages WHERE id=?", (r,n) -> new DiscussionResponses.Message(r.getLong(1),r.getLong(2),r.getLong(3),r.getString(4),r.getString(5),r.getTimestamp(6).toInstant()), id);
     }
 
