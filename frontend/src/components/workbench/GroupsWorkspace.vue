@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { displayCity, displayDate, displayRole, useGroups } from '../../composables/useGroups'
+import { useDiscussion } from '../../composables/useDiscussion'
 
 type Variant = 'A' | 'B' | 'C'
 type View = 'empty' | 'form' | 'list' | 'detail'
@@ -24,6 +25,7 @@ const {
 } = useGroups()
 
 const variant = ref<Variant>('A')
+const { messages, loading: discussionLoading, sending: discussionSending, error: discussionError, draft, load: loadDiscussion, send: sendDiscussion } = useDiscussion()
 const view = ref<View>('empty')
 const returnView = ref<View>('empty')
 const variantNames: Record<Variant, string> = {
@@ -60,6 +62,7 @@ async function onCreate() {
 async function showDetail(groupId: number) {
   await openDetail(groupId)
   view.value = 'detail'
+  await loadDiscussion(groupId)
 }
 
 function backToList() {
@@ -175,7 +178,8 @@ onMounted(() => { void refreshGroups() })
         <p>活动已创建。邀请朋友加入后，可以一起讨论并补充城市、日期和需求。</p>
         <div class="created-detail__facts"><div><span>活动地点</span><strong>{{ displayCity(detail.targetCity) }}</strong></div><div><span>出行日期</span><strong>{{ displayDate(detail.travelDate) }}</strong></div><div><span>同行者</span><strong>{{ detail.members.length }} 人</strong></div></div>
         <div class="created-detail__steps"><div><b>01 · 邀请朋友</b><span>把同行者加进活动</span></div><div><b>02 · 一起商量</b><span>讨论时间、地点和偏好</span></div><div><b>03 · 形成计划</b><span>整理成大家认可的行程</span></div></div>
-        <div class="created-members"><h3>同行者</h3><div v-for="member in detail.members" :key="member.userId" class="created-member"><span class="created-member__avatar">{{ (member.nickname || member.username || '?')[0] }}</span><div><strong>{{ member.nickname || member.username }}</strong><span>@{{ member.username }}</span></div><b>{{ displayRole(member.role) }}</b></div></div>
+        <section class="discussion-panel" aria-label="活动讨论区"><h3>活动讨论</h3><div v-if="discussionLoading">正在加载消息…</div><div v-else-if="discussionError" role="alert">{{ discussionError }} <button type="button" @click="detail && loadDiscussion(detail.id)">重试</button></div><div v-else-if="!messages.length">还没有消息，来说点什么吧。</div><ul v-else><li v-for="message in messages" :key="message.id"><span>{{ message.content }}</span></li></ul><form @submit.prevent="detail && sendDiscussion(detail.id)"><input v-model="draft" :disabled="discussionSending" maxlength="2000" placeholder="说点什么…"><button type="submit" :disabled="discussionSending || !draft.trim()">{{ discussionSending ? '发送中…' : '发送' }}</button></form></section>
+         <div class="created-members"><h3>同行者</h3><div v-for="member in detail.members" :key="member.userId" class="created-member"><span class="created-member__avatar">{{ (member.nickname || member.username || '?')[0] }}</span><div><strong>{{ member.nickname || member.username }}</strong><span>@{{ member.username }}</span></div><b>{{ displayRole(member.role) }}</b></div></div>
       </template>
     </section>
 
