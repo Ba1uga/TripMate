@@ -97,6 +97,15 @@ export function useGroups() {
     }
   }
 
+  async function updatePlan(groupId: number): Promise<boolean> {
+    try {
+      const updated = await groupApi.update(groupId, { targetCity: targetCity.value.trim() || null, travelDate: travelDate.value || null })
+      groups.value = groups.value.map((g) => g.id === updated.id ? updated : g)
+      if (detail.value?.id === groupId) detail.value = { ...detail.value, targetCity: updated.targetCity, travelDate: updated.travelDate }
+      return true
+    } catch (cause) { createError.value = cause instanceof Error ? cause.message : '计划更新失败'; return false }
+  }
+
   function closeDetail() {
     detail.value = null
     detailError.value = ''
@@ -106,6 +115,6 @@ export function useGroups() {
     groups, loading, error,
     detail, detailLoading, detailError,
     name, targetCity, travelDate, submitting, createError, canSubmit,
-    load, openDetail, create, closeDetail,
+    load, openDetail, create, updatePlan, closeDetail,
   }
 }
