@@ -17,7 +17,7 @@ public final class GroupResponses {
     }
 
     public record Detail(Long id, String name, String targetCity, LocalDate travelDate,
-                         String status, Instant createdAt, Instant updatedAt,
-                         List<Member> members) {
+                          String status, Instant createdAt, Instant updatedAt,
+                          List<Member> members) {
     }
 }

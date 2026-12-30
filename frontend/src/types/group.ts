@@ -26,6 +26,30 @@ export interface GroupDetail {
   createdAt: string
   updatedAt: string
   members: GroupMember[]
+  discussion: DiscussionPage
+}
+
+export interface GroupDemand {
+  groupId: number
+  version: number
+  origin: { name: string; longitude: number; latitude: number }
+  availableTimeSlots: Array<Record<string, unknown>>
+  activityAreas: string[]
+  travelMode: 'WALKING' | 'BUS' | 'SUBWAY' | 'TAXI' | 'DRIVING'
+  plannedDurationMin: number
+  budgetMin: number | null
+  budgetMax: number | null
+  participantIds: number[]
+}
+
+export type GroupDemandInput = Omit<GroupDemand, 'groupId'>
+
+export interface DiscussionPage {
+  items: Array<{ id:number; groupId:number; senderId:number; content:string; clientMessageId:string; createdAt:string }>
+  page: number
+  size: number
+  total: number
+  hasNext: boolean
 }
 
 export interface CreateGroupInput {
