@@ -1,0 +1,15 @@
+import type { PendingAction, PendingActionDecision, WorkbenchSnapshot } from '../types/workbench'
+// Real workbench data is the default; enable mock data explicitly for visual demos.
+const MOCK_MODE = import.meta.env.VITE_WORKBENCH_MOCK === 'true'
+const mockSnapshot: WorkbenchSnapshot = {
+  user: { name: '林小满', email: 'user@example.com', initial: '林' },
+  journey: { title: '苏州慢游 · 周末两日', subtitle: '从想法到出发，大家正在一起把这段周末安排得更适合彼此。', status: '收集偏好', phases: [{ label: '发起', detail: '已完成', state: 'done' }, { label: '邀请', detail: '3 位同行', state: 'done' }, { label: '偏好', detail: '等你填写', state: 'current' }, { label: '确认', detail: '待开始', state: 'upcoming' }], facts: [{ label: '出发时间', value: '6月14—15日' }, { label: '活动地点', value: '苏州 · 周末两日' }, { label: '共同预算', value: '待大家填写' }], members: [{ id: 'lin', name: '林小满', initial: '林', role: '发起人', detail: '已填写偏好', state: '已完成', tone: 'ink' }, { id: 'zhou', name: '周野', initial: '周', role: '同行者', detail: '已填写偏好', state: '已完成', tone: 'peach' }, { id: 'xu', name: '许一禾', initial: '许', role: '同行者', detail: '还差预算偏好', state: '进行中', tone: 'blue' }], totalPeople: 4, completedPeople: 2 },
+  actions: [
+    { id: 'friend-zhou', meta: '好友申请 · 刚刚', title: '周野想添加你为好友', detail: '“下次一起去杭州？”', initial: '周', tone: 'ink', status: 'pending', decisions: [{ label: '同意', value: 'accept', kind: 'accept' }, { label: '忽略', value: 'decline', kind: 'decline' }] },
+    { id: 'invite-hangzhou', meta: '活动邀请 · 12分钟前', title: '加入「杭州秋日小组」', detail: '林小满邀请你加入 · 4 位同行者', initial: '林', tone: 'green', status: 'pending', decisions: [{ label: '接受', value: 'accept', kind: 'accept' }, { label: '拒绝', value: 'decline', kind: 'decline' }] },
+    { id: 'station-update', meta: '活动更新 · 昨天', title: '集合地点已更新', detail: '杭州站 → 杭州东站 · 已查看', initial: '✓', tone: 'green', status: 'done' },
+  ],
+  activity: [{ id: 'activity-1', title: '周野接受了活动邀请', detail: '苏州慢游 · 12分钟前', time: '12:16', tone: 'orange' }, { id: 'activity-2', title: '集合地点已更新为苏州站', detail: '林小满修改了活动信息', time: '昨天', tone: 'green' }, { id: 'activity-3', title: '你的偏好还没有提交', detail: '完成后才能生成共同候选', time: '下一步', tone: 'blue' }],
+}
+async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init }); const payload = await response.json().catch(() => null) as { code?: number; message?: string; data?: T } | null; if (!response.ok || !payload || payload.code !== 0) throw new Error(payload?.message || '工作台服务暂时不可用'); return payload.data as T }
+export const workbenchApi = { async getSnapshot() { return MOCK_MODE ? structuredClone(mockSnapshot) : request<WorkbenchSnapshot>('/api/v1/workbench/summary') }, async resolveAction(id: string, decision: PendingActionDecision) { if (MOCK_MODE) { const item = mockSnapshot.actions.find((action) => action.id === id); if (!item) throw new Error('找不到待处理事项'); return { ...item, status: 'done' as const } } return request<PendingAction>(`/api/v1/workbench/actions/${id}`, { method: 'POST', body: JSON.stringify({ decision }) }) } }
