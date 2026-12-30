@@ -15,12 +15,15 @@ const {
   detailLoading,
   detailError,
   name,
+  targetCity,
+  travelDate,
   submitting,
   createError,
   canSubmit,
   load,
   openDetail,
   create,
+  updatePlan,
   closeDetail,
 } = useGroups()
 
@@ -64,6 +67,17 @@ async function showDetail(groupId: number) {
   await openDetail(groupId)
   view.value = 'detail'
   await loadDiscussion(groupId)
+}
+
+function beginEditPlan() {
+  if (!detail.value) return
+  targetCity.value = detail.value.targetCity || ''
+  travelDate.value = detail.value.travelDate || ''
+}
+
+async function savePlan() {
+  if (!detail.value) return
+  if (await updatePlan(detail.value.id)) emit('toast', '计划已更新')
 }
 
 function backToList() {
@@ -177,6 +191,12 @@ onMounted(() => { void refreshGroups() })
         <button class="created-back" type="button" @click="backToList">← 返回我的活动</button>
         <div class="created-detail__heading"><div><div class="created-eyebrow">YOUR NEXT JOURNEY</div><h2>{{ detail.name }}</h2></div><span class="created-status">{{ detail.status === 'DISSOLVED' ? '已解散' : '共建中' }}</span></div>
         <p>活动已创建。邀请朋友加入后，可以一起讨论并补充城市、日期和需求。</p>
+        <form class="plan-editor" @submit.prevent="savePlan">
+          <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
+          <label>出行日期 <input v-model="travelDate" type="date"></label>
+          <button type="button" @click="beginEditPlan">读取当前计划</button>
+          <button type="submit">保存城市与日期</button>
+        </form>
         <div class="created-detail__facts"><div><span>活动地点</span><strong>{{ displayCity(detail.targetCity) }}</strong></div><div><span>出行日期</span><strong>{{ displayDate(detail.travelDate) }}</strong></div><div><span>同行者</span><strong>{{ detail.members.length }} 人</strong></div></div>
         <div class="created-detail__steps"><div><b>01 · 邀请朋友</b><span>把同行者加进活动</span></div><div><b>02 · 一起商量</b><span>讨论时间、地点和偏好</span></div><div><b>03 · 形成计划</b><span>整理成大家认可的行程</span></div></div>
         <section class="discussion-panel" aria-label="活动讨论区"><h3>活动讨论</h3><div v-if="discussionLoading">正在加载消息…</div><div v-else-if="discussionError" role="alert">{{ discussionError }} <button type="button" @click="detail && loadDiscussion(detail.id)">重试</button></div><div v-else-if="!messages.length">还没有消息，来说点什么吧。</div><ul v-else><li v-for="message in messages" :key="message.id"><span>{{ message.content }}</span></li></ul><form @submit.prevent="detail && sendDiscussion(detail.id)"><input v-model="draft" :disabled="discussionSending" maxlength="2000" placeholder="说点什么…"><button type="submit" :disabled="discussionSending || !draft.trim()">{{ discussionSending ? '发送中…' : '发送' }}</button></form></section>
@@ -297,6 +317,10 @@ onMounted(() => { void refreshGroups() })
 .created-journal-list__item > b { color:var(--created-orange); font-size:19px; }
 .created-journal-list__item:hover h2 { color:var(--created-orange-dark); }
 .created-detail { margin-top:28px; }
+.plan-editor { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin-top:18px; padding:14px; border:1px solid var(--created-line); background:oklch(99% .01 78); }
+.plan-editor label { display:grid; gap:5px; color:var(--created-muted); font-size:10px; }
+.plan-editor input { min-height:34px; padding:0 9px; border:1px solid var(--created-line); border-radius:4px; }
+.plan-editor button { min-height:34px; border:1px solid var(--created-line); border-radius:4px; padding:0 10px; background:transparent; font-size:11px; cursor:pointer; }
 .created-detail__heading { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; }
 .created-detail__heading h2 { font-size:29px; }
 .created-status { padding:6px 9px; border-radius:4px; background:var(--created-green-soft); color:oklch(45% .06 145); font-size:10px; white-space:nowrap; }

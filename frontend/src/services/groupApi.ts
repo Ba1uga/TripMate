@@ -24,4 +24,10 @@ export const groupApi = {
   detail(groupId: number) {
     return request<GroupDetail>(`/api/v1/groups/${groupId}`)
   },
+  update(groupId: number, input: { targetCity?: string | null; travelDate?: string | null }) {
+    return request<GroupSummary>(`/api/v1/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify(input) })
+  },
+  demand(groupId: number) {
+    return request<Record<string, unknown>>(`/api/v1/groups/${groupId}/plan`)
+  },
 }
