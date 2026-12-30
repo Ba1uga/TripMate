@@ -27,7 +27,7 @@ public class GroupService {
     public GroupResponses.Summary create(Long userId, GroupRequests.Create request) {
         auth.me(userId);
         String name = request.name().trim();
-        String targetCity = request.targetCity().trim();
+        String targetCity = request.targetCity() == null ? null : request.targetCity().trim();
         Long groupId = jdbc.queryForObject(
                 "INSERT INTO travel_groups (name, target_city, travel_date) VALUES (?, ?, ?) RETURNING id",
                 Long.class, name, targetCity, request.travelDate());
