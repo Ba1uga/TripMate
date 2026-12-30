@@ -78,6 +78,13 @@ public class GroupService {
         auth.me(userId);
         requireMembership(userId, groupId);
         requireOwner(userId, groupId);
+        String status = jdbc.queryForObject("SELECT status FROM travel_groups WHERE id = ?", String.class, groupId);
+        if ("DISSOLVED".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动不能修改计划");
+        }
+        if (request.targetCity() == null && request.travelDate() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_UPDATE", "至少提供一个计划字段");
+        }
         String city = request.targetCity() == null ? null : request.targetCity().trim();
         if (request.targetCity() != null) {
             jdbc.update("UPDATE travel_groups SET target_city = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", city, groupId);

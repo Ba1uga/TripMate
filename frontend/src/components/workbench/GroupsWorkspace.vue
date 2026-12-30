@@ -56,6 +56,7 @@ async function onCreate() {
   if (!created) return
   emit('toast', '活动已发起')
   await openDetail(created.id)
+  await loadDiscussion(created.id)
   view.value = 'detail'
 }
 

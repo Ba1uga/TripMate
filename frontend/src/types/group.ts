@@ -26,6 +26,15 @@ export interface GroupDetail {
   createdAt: string
   updatedAt: string
   members: GroupMember[]
+  discussion: DiscussionPage
+}
+
+export interface DiscussionPage {
+  items: Array<{ id:number; groupId:number; senderId:number; content:string; clientMessageId:string; createdAt:string }>
+  page: number
+  size: number
+  total: number
+  hasNext: boolean
 }
 
 export interface CreateGroupInput {
