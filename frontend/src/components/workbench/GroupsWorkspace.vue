@@ -46,6 +46,9 @@ const hasGroups = computed(() => groups.value.length > 0)
 const pageTitle = computed(() => detail.value?.name || '我发起的活动')
 const isOwner = computed(() => Boolean(detail.value && groups.value.find((group) => group.id === detail.value?.id)?.role === 'OWNER'))
 const demandForm = ref<GroupDemandInput | null>(null)
+const demandTimeSlotsText = ref('')
+const demandAreasText = ref('')
+const demandParticipantsText = ref('')
 
 async function refreshGroups() {
   await load()
@@ -80,10 +83,21 @@ async function showDetail(groupId: number) {
 function beginEditDemand() {
   if (!demand.value) return
   demandForm.value = JSON.parse(JSON.stringify(demand.value)) as GroupDemandInput
+  demandTimeSlotsText.value = JSON.stringify(demand.value.availableTimeSlots, null, 2)
+  demandAreasText.value = demand.value.activityAreas.join(', ')
+  demandParticipantsText.value = demand.value.participantIds.join(', ')
 }
 
 async function saveDemand() {
   if (!detail.value || !demandForm.value) return
+  try {
+    demandForm.value.availableTimeSlots = JSON.parse(demandTimeSlotsText.value)
+    demandForm.value.activityAreas = demandAreasText.value.split(',').map((value) => value.trim()).filter(Boolean)
+    demandForm.value.participantIds = demandParticipantsText.value.split(',').map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0)
+  } catch {
+    emit('toast', '可用时间段必须是有效 JSON')
+    return
+  }
   if (await updateDemand(detail.value.id, demandForm.value)) {
     demandForm.value = null
     emit('toast', '公共需求已更新')
@@ -219,7 +233,7 @@ onMounted(() => { void refreshGroups() })
           <button type="submit">保存城市与日期</button>
         </form>
          <div class="created-detail__facts"><div><span>活动地点</span><strong>{{ displayCity(detail.targetCity) }}</strong></div><div><span>出行日期</span><strong>{{ displayDate(detail.travelDate) }}</strong></div><div><span>同行者</span><strong>{{ detail.members.length }} 人</strong></div></div>
-         <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} - {{ demand.budgetMax ?? '不限' }}</dd></div></dl></section>
+         <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>经度<input v-model.number="demandForm.origin.longitude" type="number" step="any" min="-180" max="180" required></label><label>纬度<input v-model.number="demandForm.origin.latitude" type="number" step="any" min="-90" max="90" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><label>活动区域（逗号分隔）<input v-model="demandAreasText"></label><label>参与成员 ID（逗号分隔）<input v-model="demandParticipantsText"></label><label class="demand-form__wide">可用时间段（JSON 数组）<textarea v-model="demandTimeSlotsText" rows="4" required></textarea></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}（{{ demand.origin.longitude }}, {{ demand.origin.latitude }}）</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>活动区域</dt><dd>{{ demand.activityAreas.join('、') || '待商定' }}</dd></div><div><dt>可用时间段</dt><dd>{{ demand.availableTimeSlots.length }} 个时间段</dd></div><div><dt>参与成员</dt><dd>{{ demand.participantIds.length }} 人</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} - {{ demand.budgetMax ?? '不限' }}</dd></div></dl></section>
         <div class="created-detail__steps"><div><b>01 · 邀请朋友</b><span>把同行者加进活动</span></div><div><b>02 · 一起商量</b><span>讨论时间、地点和偏好</span></div><div><b>03 · 形成计划</b><span>整理成大家认可的行程</span></div></div>
         <section class="discussion-panel" aria-label="活动讨论区"><h3>活动讨论</h3><div v-if="discussionLoading">正在加载消息…</div><div v-else-if="discussionError" role="alert">{{ discussionError }} <button type="button" @click="detail && loadDiscussion(detail.id)">重试</button></div><div v-else-if="!messages.length">还没有消息，来说点什么吧。</div><ul v-else><li v-for="message in messages" :key="message.id"><span>{{ message.content }}</span></li></ul><form @submit.prevent="detail && sendDiscussion(detail.id)"><input v-model="draft" :disabled="discussionSending" maxlength="2000" placeholder="说点什么…"><button type="submit" :disabled="discussionSending || !draft.trim()">{{ discussionSending ? '发送中…' : '发送' }}</button></form></section>
          <div class="created-members"><h3>同行者</h3><div v-for="member in detail.members" :key="member.userId" class="created-member"><span class="created-member__avatar">{{ (member.nickname || member.username || '?')[0] }}</span><div><strong>{{ member.nickname || member.username }}</strong><span>@{{ member.username }}</span></div><b>{{ displayRole(member.role) }}</b></div></div>
