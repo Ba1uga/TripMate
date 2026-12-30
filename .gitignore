@@ -79,7 +79,8 @@ desktop.ini
 *.swo
 *~
 
-# Keep source migrations and project documentation tracked.
+# Local project notes and task documents are not committed.
+docs/
 
 # Spring Initializr generated help document
 HELP.md
