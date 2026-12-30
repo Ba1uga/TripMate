@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { displayCity, displayDate, displayRole, useGroups } from '../../composables/useGroups'
 import { useDiscussion } from '../../composables/useDiscussion'
+import { useDeliberation } from '../../composables/useDeliberation'
 import type { GroupDemandInput } from '../../types/group'
 
 type Variant = 'A' | 'B' | 'C'
@@ -35,6 +36,8 @@ const {
 
 const variant = ref<Variant>('A')
 const { messages, loading: discussionLoading, sending: discussionSending, error: discussionError, draft, load: loadDiscussion, send: sendDiscussion } = useDiscussion()
+const deliberation = ref<ReturnType<typeof useDeliberation> | null>(null)
+const intentTopic = ref('')
 const view = ref<View>('empty')
 const returnView = ref<View>('empty')
 const variantNames: Record<Variant, string> = {
@@ -76,8 +79,20 @@ async function onCreate() {
 
 async function showDetail(groupId: number) {
   await openDetail(groupId)
+  deliberation.value = useDeliberation(groupId)
   view.value = 'detail'
   await loadDiscussion(groupId)
+}
+
+async function startAiIntent() {
+  if (!detail.value || !deliberation.value) return
+  await deliberation.value.startIntent(messages.value.map((message) => message.content))
+  intentTopic.value = deliberation.value.intent?.options[0] || ''
+}
+
+async function confirmAiIntent() {
+  if (!deliberation.value || !intentTopic.value.trim()) return
+  await deliberation.value.confirmIntent(intentTopic.value.trim())
 }
 
 function beginEditDemand() {
@@ -236,6 +251,7 @@ onMounted(() => { void refreshGroups() })
          <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>经度<input v-model.number="demandForm.origin.longitude" type="number" step="any" min="-180" max="180" required></label><label>纬度<input v-model.number="demandForm.origin.latitude" type="number" step="any" min="-90" max="90" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><label>活动区域（逗号分隔）<input v-model="demandAreasText"></label><label>参与成员 ID（逗号分隔）<input v-model="demandParticipantsText"></label><label class="demand-form__wide">可用时间段（JSON 数组）<textarea v-model="demandTimeSlotsText" rows="4" required></textarea></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}（{{ demand.origin.longitude }}, {{ demand.origin.latitude }}）</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>活动区域</dt><dd>{{ demand.activityAreas.join('、') || '待商定' }}</dd></div><div><dt>可用时间段</dt><dd>{{ demand.availableTimeSlots.length }} 个时间段</dd></div><div><dt>参与成员</dt><dd>{{ demand.participantIds.length }} 人</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} - {{ demand.budgetMax ?? '不限' }}</dd></div></dl></section>
         <div class="created-detail__steps"><div><b>01 · 邀请朋友</b><span>把同行者加进活动</span></div><div><b>02 · 一起商量</b><span>讨论时间、地点和偏好</span></div><div><b>03 · 形成计划</b><span>整理成大家认可的行程</span></div></div>
         <section class="discussion-panel" aria-label="活动讨论区"><h3>活动讨论</h3><div v-if="discussionLoading">正在加载消息…</div><div v-else-if="discussionError" role="alert">{{ discussionError }} <button type="button" @click="detail && loadDiscussion(detail.id)">重试</button></div><div v-else-if="!messages.length">还没有消息，来说点什么吧。</div><ul v-else><li v-for="message in messages" :key="message.id"><span>{{ message.content }}</span></li></ul><form @submit.prevent="detail && sendDiscussion(detail.id)"><input v-model="draft" :disabled="discussionSending" maxlength="2000" placeholder="说点什么…"><button type="submit" :disabled="discussionSending || !draft.trim()">{{ discussionSending ? '发送中…' : '发送' }}</button></form></section>
+         <section class="discussion-panel" aria-label="AI 协商意图"><h3>AI 协商</h3><button v-if="!deliberation?.intent" type="button" @click="startAiIntent">从群聊整理议题</button><div v-else><p>{{ deliberation.intent.summary }}</p><input v-model="intentTopic" maxlength="200" aria-label="确认议题"><button type="button" @click="confirmAiIntent">确认并进入共享会话</button></div><p v-if="deliberation?.error" role="alert">{{ deliberation.error }} <button type="button" @click="startAiIntent">重试</button></p></section>
          <div class="created-members"><h3>同行者</h3><div v-for="member in detail.members" :key="member.userId" class="created-member"><span class="created-member__avatar">{{ (member.nickname || member.username || '?')[0] }}</span><div><strong>{{ member.nickname || member.username }}</strong><span>@{{ member.username }}</span></div><b>{{ displayRole(member.role) }}</b></div></div>
       </template>
     </section>
