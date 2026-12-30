@@ -21,6 +21,6 @@ export function useDeliberation(groupId: number) {
   async function addVersion(topicId: number, content: string): Promise<DeliberationVersion | undefined> { return run(() => deliberationApi.addVersion(groupId, detail.value!.id, topicId, content)) }
   async function vote(topicId: number, versionId: number, choice: DeliberationVote['choice']): Promise<DeliberationVote | undefined> { return run(() => deliberationApi.vote(groupId, detail.value!.id, topicId, versionId, choice)) }
   async function startIntent(recentMessages: string[]) { const value = await run(() => deliberationApi.startIntent(groupId, recentMessages)); if (value) intent.value = value; return value }
-  async function confirmIntent(topic: string) { if (!intent.value) return; const value = await run(() => deliberationApi.confirmIntent(groupId, intent.value!.intentId, topic)); if (value) await load(value.deliberationId); return value }
+  async function confirmIntent(topic: string) { if (!intent.value) return; const value = await run(() => deliberationApi.confirmIntent(groupId, intent.value!.intentId, topic)); if (value) detail.value = await deliberationApi.get(groupId, value.deliberationId); return value }
   return { detail, intent, error, loading, cardState, load, create, updateState, addVersion, vote, startIntent, confirmIntent }
 }

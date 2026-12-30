@@ -39,12 +39,18 @@ public class DeliberationIntentService {
     @Transactional
     public DeliberationIntentResponses.Confirmation confirm(Long userId, Long groupId, DeliberationIntentRequests.Confirm request) {
         auth.me(userId); requireMember(userId, groupId);
-        Integer pending = jdbc.queryForObject("SELECT count(*) FROM deliberation_intents WHERE id=? AND group_id=? AND requester_id=? AND status='PENDING'",
-                Integer.class, request.intentId(), groupId, userId);
-        if (pending == null || pending == 0) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
+        Long pendingId;
+        try {
+            pendingId = jdbc.queryForObject("SELECT id FROM deliberation_intents WHERE id=? AND group_id=? AND requester_id=? AND status='PENDING' FOR UPDATE",
+                    Long.class, request.intentId(), groupId, userId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
+        }
+        if (pendingId == null) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
         var detail = deliberations.create(userId, groupId, new DeliberationRequests.Create(request.topic()));
         Long sessionId = jdbc.queryForObject("SELECT id FROM deliberation_sessions WHERE deliberation_id=? ORDER BY id DESC LIMIT 1", Long.class, detail.id());
-        jdbc.update("UPDATE deliberation_intents SET status='CONFIRMED', deliberation_id=? WHERE id=? AND status='PENDING'", detail.id(), request.intentId());
+        int updated = jdbc.update("UPDATE deliberation_intents SET status='CONFIRMED', deliberation_id=? WHERE id=? AND status='PENDING'", detail.id(), request.intentId());
+        if (updated != 1) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
         return new DeliberationIntentResponses.Confirmation(detail.id(), sessionId, detail.status());
     }
 
