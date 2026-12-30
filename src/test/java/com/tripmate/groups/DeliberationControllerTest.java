@@ -25,12 +25,32 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 @ExtendWith(MockitoExtension.class)
 class DeliberationControllerTest {
     @Mock DeliberationService service;
+    @Mock DeliberationIntentService intentService;
     @Mock AuthSessionService sessions;
     MockMvc mvc;
 
     @BeforeEach void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new DeliberationController(service, sessions))
+        mvc = MockMvcBuilders.standaloneSetup(new DeliberationController(service, sessions, intentService))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @Test void startsPendingIntentWithoutOpeningDeliberation() throws Exception {
+        when(sessions.requireUserId("t")).thenReturn(7L);
+        when(intentService.start(eq(7L), eq(11L), any())).thenReturn(
+                new DeliberationIntentResponses.Suggestion(9L, "确认协商议题", "根据群聊整理", java.util.List.of("周末去哪"), "PENDING", Instant.parse("2026-12-30T00:00:00Z")));
+        mvc.perform(post("/api/v1/groups/11/deliberations/intent").header("Authorization", "Bearer t")
+                .contentType("application/json").content("{\"recentMessages\":[\"周末去哪\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.intentId").value(9))
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
+    }
+
+    @Test void confirmsIntentIntoSharedSession() throws Exception {
+        when(sessions.requireUserId("t")).thenReturn(7L);
+        when(intentService.confirm(eq(7L), eq(11L), any())).thenReturn(new DeliberationIntentResponses.Confirmation(3L, 4L, "DRAFT"));
+        mvc.perform(post("/api/v1/groups/11/deliberations/intent/confirm").header("Authorization", "Bearer t")
+                .contentType("application/json").content("{\"intentId\":9,\"topic\":\"周末去哪\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.deliberationId").value(3))
+                .andExpect(jsonPath("$.data.sessionId").value(4));
     }
 
     @Test void createsDeliberationForMember() throws Exception {

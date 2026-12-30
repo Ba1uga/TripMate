@@ -1,5 +1,5 @@
 import type { ApiEnvelope } from '../types/auth'
-import type { DeliberationDetail, DeliberationVote, DeliberationVersion } from '../types/deliberation'
+import type { DeliberationDetail, DeliberationVote, DeliberationVersion, DeliberationIntentSuggestion, DeliberationIntentConfirmation } from '../types/deliberation'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = localStorage.getItem('tripmate_token') || sessionStorage.getItem('tripmate_token')
@@ -15,4 +15,6 @@ export const deliberationApi = {
   state(groupId: number, id: number, status: DeliberationDetail['status']) { return request<DeliberationDetail>(`/api/v1/groups/${groupId}/deliberations/${id}/state`, { method: 'PATCH', body: JSON.stringify({ status }) }) },
   addVersion(groupId: number, id: number, topicId: number, content: string) { return request<DeliberationVersion>(`/api/v1/groups/${groupId}/deliberations/${id}/topics/${topicId}/versions`, { method: 'POST', body: JSON.stringify({ content }) }) },
   vote(groupId: number, id: number, topicId: number, versionId: number, choice: DeliberationVote['choice']) { return request<DeliberationVote>(`/api/v1/groups/${groupId}/deliberations/${id}/topics/${topicId}/votes/${versionId}`, { method: 'POST', body: JSON.stringify({ choice }) }) },
+  startIntent(groupId: number, recentMessages: string[]) { return request<DeliberationIntentSuggestion>(`/api/v1/groups/${groupId}/deliberations/intent`, { method: 'POST', body: JSON.stringify({ recentMessages }) }) },
+  confirmIntent(groupId: number, intentId: number, topic: string) { return request<DeliberationIntentConfirmation>(`/api/v1/groups/${groupId}/deliberations/intent/confirm`, { method: 'POST', body: JSON.stringify({ intentId, topic }) }) },
 }

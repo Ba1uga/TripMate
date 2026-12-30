@@ -3,6 +3,7 @@ package com.tripmate.groups;
 import com.tripmate.auth.AuthSessionService;
 import com.tripmate.common.ApiResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,10 +12,29 @@ import org.springframework.web.bind.annotation.*;
 public class DeliberationController {
     private final DeliberationService service;
     private final AuthSessionService sessions;
+    private final DeliberationIntentService intentService;
 
-    public DeliberationController(DeliberationService service, AuthSessionService sessions) {
+    @Autowired
+    public DeliberationController(DeliberationService service, AuthSessionService sessions, DeliberationIntentService intentService) {
         this.service = service;
         this.sessions = sessions;
+        this.intentService = intentService;
+    }
+
+    public DeliberationController(DeliberationService service, AuthSessionService sessions) {
+        this(service, sessions, null);
+    }
+
+    @PostMapping("/intent")
+    public ApiResponse<DeliberationIntentResponses.Suggestion> startIntent(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long groupId, @Valid @RequestBody DeliberationIntentRequests.Start request) {
+        return ApiResponse.ok(intentService.start(userId(authorization), groupId, request));
+    }
+
+    @PostMapping("/intent/confirm")
+    public ApiResponse<DeliberationIntentResponses.Confirmation> confirmIntent(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long groupId, @Valid @RequestBody DeliberationIntentRequests.Confirm request) {
+        return ApiResponse.ok(intentService.confirm(userId(authorization), groupId, request));
     }
 
     private Long userId(String authorization) {
