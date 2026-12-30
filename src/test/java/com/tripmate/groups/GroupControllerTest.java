@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -109,6 +110,28 @@ class GroupControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(11))
                 .andExpect(jsonPath("$.data.members[0].role").value("OWNER"));
+    }
+
+    @Test
+    void updatesPlanForOwner() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(groups.updatePlan(eq(7L), eq(11L), any(GroupRequests.UpdatePlan.class))).thenReturn(summary());
+
+        mvc.perform(patch("/api/v1/groups/11").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"targetCity\":\"青岛\",\"travelDate\":\"2027-05-01\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.targetCity").value("青岛"));
+    }
+
+    @Test
+    void rejectsBlankCityWhenUpdatingPlan() throws Exception {
+        mvc.perform(patch("/api/v1/groups/11").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"targetCity\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("INVALID_REQUEST")));
     }
 
     private GroupResponses.Summary summary() {
