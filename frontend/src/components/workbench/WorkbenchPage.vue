@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import ActionQueue from './ActionQueue.vue'
 import ActivityFeed from './ActivityFeed.vue'
 import FriendsWorkspace from './FriendsWorkspace.vue'
+import GroupsWorkspace from './GroupsWorkspace.vue'
 import JourneyCard from './JourneyCard.vue'
 import MemberPanel from './MemberPanel.vue'
 import ToastRegion from './ToastRegion.vue'
@@ -14,7 +15,7 @@ import type { User } from '../../types/auth'
 import type { WorkbenchNavItem } from '../../types/workbench'
 
 const navItems: WorkbenchNavItem[] = [{ key: 'home', label: '首页' }, { key: 'friends', label: '好友' }, { key: 'joined', label: '参与活动', unread: 2 }, { key: 'created', label: '发起活动' }, { key: 'messages', label: '消息', unread: 3 }, { key: 'settings', label: '设置' }]
-const { snapshot, activeNav, loading, error, toast, busyActionIds, queueCount, load, selectNav, resolveAction, openPreferences, showToast } = useWorkbench()
+const { snapshot, activeNav, loading, error, toast, busyActionIds, queueCount, load, selectNav, resolveAction, openPreferences, openCreateActivity, showToast } = useWorkbench()
 const isReady = computed(() => Boolean(snapshot.value))
 const currentUser = ref<User | null>(null)
 const userForTopBar = computed(() => {
@@ -46,8 +47,9 @@ onMounted(() => { void loadCurrentUser(); void load() })
     <main class="workbench-main">
       <WorkbenchTopBar :active-key="activeNav" :user="userForTopBar" />
       <FriendsWorkspace v-if="activeNav === 'friends'" @toast="(message) => showToast(message)" />
+      <GroupsWorkspace v-if="activeNav === 'created'" @toast="(message) => showToast(message)" />
       <template v-else-if="isReady && snapshot">
-        <section class="workbench-intro"><div><h1>一起把下一段旅程定下来。</h1><p>先看共同进度，再处理真正需要你决定的事情。</p></div><button class="secondary-button" type="button" @click="openPreferences">＋ 发起活动</button></section>
+        <section class="workbench-intro"><div><h1>一起把下一段旅程定下来。</h1><p>先看共同进度，再处理真正需要你决定的事情。</p></div><button class="secondary-button" type="button" @click="openCreateActivity">＋ 发起活动</button></section>
         <section class="workbench-grid"><JourneyCard :journey="snapshot.journey" @continue="openPreferences" /><ActionQueue :actions="snapshot.actions" :queue-count="queueCount" :busy-ids="busyActionIds" @resolve="resolveAction" /></section>
         <section class="workbench-lower"><MemberPanel :members="snapshot.journey.members" /><ActivityFeed :items="snapshot.activity" /></section>
       </template>
