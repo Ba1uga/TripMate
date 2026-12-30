@@ -11,7 +11,7 @@ public final class GroupRequests {
 
     public record Create(
             @NotBlank @Size(max = 100) String name,
-            @NotBlank @Size(max = 100) String targetCity,
-            @NotNull LocalDate travelDate) {
+            String targetCity,
+            LocalDate travelDate) {
     }
 }

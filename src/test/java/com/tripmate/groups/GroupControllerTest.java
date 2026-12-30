@@ -65,6 +65,20 @@ class GroupControllerTest {
     }
 
     @Test
+    void createsGroupWithNameOnly() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(groups.create(eq(7L), any(GroupRequests.Create.class))).thenReturn(
+                new GroupResponses.Summary(12L, "周末出去走走", null, null, "ACTIVE", "OWNER", 1));
+
+        mvc.perform(post("/api/v1/groups").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"name\":\"周末出去走走\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.targetCity").doesNotExist())
+                .andExpect(jsonPath("$.data.travelDate").doesNotExist());
+    }
+
+    @Test
     void rejectsMissingAuthorization() throws Exception {
         when(sessions.requireUserId(null)).thenThrow(new ApiException(
                 HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "请先登录"));
