@@ -29,7 +29,7 @@ public class DemandService {
 
     public DemandResponses.Detail get(Long userId, Long groupId) {
         auth.me(userId);
-        requireMembership(userId, groupId);
+        requireReadableMember(userId, groupId);
         return find(groupId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组需求不存在"));
     }
 
@@ -139,6 +139,11 @@ public class DemandService {
         if (count == null || count == 0) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
     }
 
+    private void requireReadableMember(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
+        if (count == null || count == 0) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组不存在");
+    }
+
     private void requireOwner(Long userId, Long groupId) {
         Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND role='OWNER' AND left_at IS NULL", Integer.class, groupId, userId);
         if (count == null || count == 0) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "仅群主可修改群组需求");
@@ -148,7 +153,7 @@ public class DemandService {
         String status = jdbc.query("SELECT status FROM travel_groups WHERE id=?", (rs, rowNum) -> rs.getString("status"), groupId)
                 .stream().findFirst().orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组不存在"));
         if (!"ACTIVE".equals(status)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "GROUP_CLOSED", "群组已关闭，需求只读");
+            throw new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动为只读");
         }
     }
 }
