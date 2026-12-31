@@ -60,11 +60,14 @@ export function useGroups() {
   }
 
   async function openDetail(groupId: number) {
-    detail.value = null
+    // Keep the last successful snapshot visible while a refresh is in flight or fails,
+    // so users can recover locally without losing the current activity context.
     detailLoading.value = true
     detailError.value = ''
+    demandError.value = ''
     try {
-      detail.value = await groupApi.detail(groupId)
+      const nextDetail = await groupApi.detail(groupId)
+      detail.value = nextDetail
       demandLoading.value = true
       try { demand.value = await groupApi.demand(groupId) } catch (cause) { demandError.value = cause instanceof Error ? cause.message : '公共需求加载失败' }
       finally { demandLoading.value = false }
