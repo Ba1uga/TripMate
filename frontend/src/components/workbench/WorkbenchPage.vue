@@ -62,8 +62,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', syncJoinedRoute))
     <main class="workbench-main">
       <WorkbenchTopBar :active-key="activeNav" :user="userForTopBar" />
       <FriendsWorkspace v-if="activeNav === 'friends'" @toast="(message) => showToast(message)" />
-      <GroupsWorkspace v-else-if="activeNav === 'created'" @toast="(message) => showToast(message)" />
-      <ParticipatingWorkspacePrototype v-else-if="activeNav === 'joined'" :selected-id="joinedId" />
+       <GroupsWorkspace v-else-if="activeNav === 'created'" :current-user-id="currentUser?.id ?? null" @toast="(message) => showToast(message)" />
+       <ParticipatingWorkspacePrototype v-else-if="activeNav === 'joined'" :selected-id="joinedId" :current-user-id="currentUser?.id ?? null" />
       <template v-else-if="isReady && snapshot">
         <section class="workbench-intro"><div><h1>一起把下一段旅程定下来。</h1><p>先看共同进度，再处理真正需要你决定的事情。</p></div><button class="secondary-button" type="button" @click="openCreateActivity">＋ 发起活动</button></section>
         <section class="workbench-grid"><JourneyCard :journey="snapshot.journey" @continue="openPreferences" /><ActionQueue :actions="snapshot.actions" :queue-count="queueCount" :busy-ids="busyActionIds" @resolve="resolveAction" /></section>
