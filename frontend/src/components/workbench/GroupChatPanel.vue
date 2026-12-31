@@ -5,6 +5,7 @@ import { formatMessageTime, messageSenderName, orderMessages } from '../../domai
 import type { GroupMember } from '../../types/group'
 
 const props = defineProps<{ groupId: number; members: GroupMember[] }>()
+const emit = defineEmits<{ messages: [messages: string[]] }>()
 
 const { messages, loading, sending, error, draft, load, send } = useDiscussion()
 const listRef = ref<HTMLElement | null>(null)
@@ -21,7 +22,8 @@ function submit() {
 }
 
 onMounted(() => { void load(props.groupId) })
-watch(() => props.groupId, (id) => { if (id) void load(id) })
+watch(() => props.groupId, (id) => { emit('messages', []); if (id) void load(id) })
+watch(() => ordered.value, (items) => emit('messages', items.map((item) => item.content)), { deep: true, immediate: true })
 watch(() => ordered.value.length, async () => {
   await nextTick()
   listRef.value?.scrollTo({ top: listRef.value.scrollHeight, behavior: 'smooth' })
