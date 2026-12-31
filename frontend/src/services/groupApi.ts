@@ -31,6 +31,11 @@ export const groupApi = {
   discussion(groupId: number, page: number, size: number) {
     return request<DiscussionPage>(`/api/v1/groups/${groupId}/discussion?page=${page}&size=${size}`)
   },
+  sendDiscussion(groupId: number, input: { clientMessageId: string; content: string }) {
+    return request<DiscussionPage['items'][number]>(`/api/v1/groups/${groupId}/discussion`, {
+      method: 'POST', body: JSON.stringify(input),
+    })
+  },
   participatingDemand(groupId: number) {
     return request<GroupDemand | null>(`/api/v1/groups/${groupId}/demand`, undefined, '群组需求不存在')
   },
