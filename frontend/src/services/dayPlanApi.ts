@@ -24,6 +24,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const dayPlanApi = {
+  latest(groupId: number) {
+    return request<DayPlanApiDetail | null>(`/api/v1/groups/${groupId}/day-plans/latest`)
+  },
   generate(groupId: number) {
     return request<DayPlanApiDetail>(`/api/v1/groups/${groupId}/day-plans`, { method: 'POST' })
   },

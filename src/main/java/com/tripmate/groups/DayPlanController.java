@@ -20,6 +20,12 @@ public class DayPlanController {
     public ApiResponse<DayPlanResponses.Detail> get(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId, @PathVariable Long id) {
         return ApiResponse.ok(plans.get(userId(authorization), groupId, id));
     }
+    @GetMapping("/latest")
+    public ApiResponse<DayPlanResponses.Detail> latest(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long groupId) {
+        return ApiResponse.ok(plans.latest(userId(authorization), groupId));
+    }
     @PostMapping("/{id}/votes")
     public ApiResponse<DayPlanResponses.Detail> vote(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId, @PathVariable Long id, @Valid @RequestBody DayPlanRequests.Vote request) {
         return ApiResponse.ok(plans.vote(userId(authorization), groupId, id, request));

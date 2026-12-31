@@ -53,6 +53,19 @@ class GroupControllerTest {
     }
 
     @Test
+    void listsOnlyParticipatingActiveGroups() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(9L);
+        when(groups.listParticipating(9L)).thenReturn(List.of(new GroupResponses.ParticipatingSummary(
+                21L, "京都散步", "京都", LocalDate.of(2027, 10, 22), "ACTIVE", 4, "小艾")));
+
+        mvc.perform(get("/api/v1/groups/participating").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(21))
+                .andExpect(jsonPath("$.data[0].ownerName").value("小艾"))
+                .andExpect(jsonPath("$.data[0].memberCount").value(4));
+    }
+
+    @Test
     void createsGroupAndReturnsOwnerSummary() throws Exception {
         when(sessions.requireUserId("token")).thenReturn(7L);
         when(groups.create(eq(7L), any(GroupRequests.Create.class))).thenReturn(summary());

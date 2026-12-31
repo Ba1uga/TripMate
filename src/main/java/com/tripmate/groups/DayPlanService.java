@@ -58,6 +58,18 @@ public class DayPlanService {
         } catch (EmptyResultDataAccessException ex) { throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "当天计划不存在"); }
     }
 
+    public DayPlanResponses.Detail latest(Long userId, Long groupId) {
+        auth.me(userId); requireMember(userId, groupId);
+        Integer active = jdbc.queryForObject("SELECT count(*) FROM travel_groups WHERE id=? AND status='ACTIVE'",
+                Integer.class, groupId);
+        if (active == null || active == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "活动不存在或已解散");
+        }
+        Long id = jdbc.query("SELECT id FROM day_plans WHERE group_id=? ORDER BY created_at DESC,id DESC LIMIT 1",
+                (rs, rowNum) -> rs.getLong(1), groupId).stream().findFirst().orElse(null);
+        return id == null ? null : get(userId, groupId, id);
+    }
+
     @Transactional
     public DayPlanResponses.Detail vote(Long userId, Long groupId, Long id, DayPlanRequests.Vote request) {
         auth.me(userId); requireMember(userId, groupId);

@@ -8,6 +8,11 @@ export interface GroupSummary {
   memberCount: number
 }
 
+export interface ParticipatingGroupSummary extends Omit<GroupSummary, 'role'> {
+  role?: string
+  ownerName: string | null
+}
+
 export interface GroupMember {
   userId: number
   username: string

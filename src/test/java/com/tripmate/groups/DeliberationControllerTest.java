@@ -13,6 +13,7 @@ import com.tripmate.auth.AuthSessionService;
 import com.tripmate.common.ApiException;
 import com.tripmate.common.GlobalExceptionHandler;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,6 +75,14 @@ class DeliberationControllerTest {
         when(service.get(7L, 11L, 404L)).thenThrow(new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "议题不存在"));
         mvc.perform(get("/api/v1/groups/11/deliberations/404").header("Authorization", "Bearer t"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("NOT_FOUND: 议题不存在"));
+    }
+
+    @Test void listsDeliberationsForGroup() throws Exception {
+        when(sessions.requireUserId("t")).thenReturn(7L);
+        when(service.list(7L, 11L)).thenReturn(List.of(detail("OPEN")));
+        mvc.perform(get("/api/v1/groups/11/deliberations").header("Authorization", "Bearer t"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(3))
+                .andExpect(jsonPath("$.data[0].topic").value("周末去哪"));
     }
 
     @Test void rejectsMissingAuthorization() throws Exception {

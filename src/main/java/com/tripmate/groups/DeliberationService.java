@@ -3,6 +3,7 @@ package com.tripmate.groups;
 import com.tripmate.auth.AuthService;
 import com.tripmate.common.ApiException;
 import java.util.Locale;
+import java.util.List;
 import java.util.Set;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -55,6 +56,24 @@ public class DeliberationService {
         } catch (EmptyResultDataAccessException ex) {
             throw notFound("协商不存在");
         }
+    }
+
+    public List<DeliberationResponses.Detail> list(Long userId, Long groupId) {
+        auth.me(userId);
+        requireMember(userId, groupId);
+        requireActiveGroup(groupId);
+        return jdbc.query("""
+                SELECT d.id,d.group_id,d.status,COALESCE(t.name,''),d.created_by,d.updated_at
+                FROM deliberations d
+                LEFT JOIN LATERAL (
+                    SELECT topic.name FROM deliberation_sessions session
+                    JOIN deliberation_topics topic ON topic.session_id=session.id
+                    WHERE session.deliberation_id=d.id ORDER BY topic.id LIMIT 1
+                ) t ON TRUE
+                WHERE d.group_id=? ORDER BY d.updated_at DESC,d.id DESC
+                """, (rs, rowNum) -> new DeliberationResponses.Detail(
+                rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
+                rs.getLong(5), rs.getTimestamp(6).toInstant()), groupId);
     }
 
     @Transactional
@@ -242,6 +261,14 @@ public class DeliberationService {
                 Integer.class, groupId, userId);
         if (count == null || count == 0) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
+        }
+    }
+
+    private void requireActiveGroup(Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM travel_groups WHERE id=? AND status='ACTIVE'",
+                Integer.class, groupId);
+        if (count == null || count == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "活动不存在或已解散");
         }
     }
 
