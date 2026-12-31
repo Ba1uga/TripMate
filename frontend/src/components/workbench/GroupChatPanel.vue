@@ -22,7 +22,7 @@ function submit() {
 }
 
 onMounted(() => { void load(props.groupId) })
-watch(() => props.groupId, (id) => { if (id) void load(id) })
+watch(() => props.groupId, (id) => { emit('messages', []); if (id) void load(id) })
 watch(() => ordered.value, (items) => emit('messages', items.map((item) => item.content)), { deep: true, immediate: true })
 watch(() => ordered.value.length, async () => {
   await nextTick()
