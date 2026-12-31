@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { displayCity, displayDate, displayRole, useGroups } from '../../composables/useGroups'
-import { useDiscussion } from '../../composables/useDiscussion'
+import DetailSummaryHeader from './DetailSummaryHeader.vue'
+import FriendInviteDrawer from './FriendInviteDrawer.vue'
+import GroupChatPanel from './GroupChatPanel.vue'
 import type { GroupDemandInput, GroupSummary } from '../../types/group'
 import {
   deriveStage,
@@ -45,12 +47,12 @@ const {
   updateDemand,
 } = useGroups()
 
-const { messages, loading: discussionLoading, sending: discussionSending, error: discussionError, draft, load: loadDiscussion, send: sendDiscussion } = useDiscussion()
-
 const view = ref<'list' | 'detail'>('list')
 const drawerOpen = ref(false)
 const filter = ref<StageFilter>('all')
 const sort = ref<ActivitySort>('recent')
+const inviteOpen = ref(false)
+const planEditing = ref(false)
 
 const visibleGroups = computed(() => {
   const filtered = filterGroups(groups.value, filter.value)
@@ -113,14 +115,12 @@ async function onCreate() {
   drawerOpen.value = false
   emit('toast', '活动已发起')
   await openDetail(created.id)
-  await loadDiscussion(created.id)
   view.value = 'detail'
 }
 
 async function showDetail(groupId: number) {
   await openDetail(groupId)
   view.value = 'detail'
-  await loadDiscussion(groupId)
 }
 
 function beginEditDemand() {
@@ -151,15 +151,21 @@ function beginEditPlan() {
   if (!detail.value) return
   targetCity.value = detail.value.targetCity || ''
   travelDate.value = detail.value.travelDate || ''
+  planEditing.value = true
 }
 
 async function savePlan() {
   if (!detail.value) return
-  if (await updatePlan(detail.value.id)) emit('toast', '计划已更新')
+  if (await updatePlan(detail.value.id)) {
+    planEditing.value = false
+    emit('toast', '计划已更新')
+  }
 }
 
 function backToList() {
   closeDetail()
+  inviteOpen.value = false
+  planEditing.value = false
   view.value = 'list'
 }
 
@@ -190,20 +196,21 @@ onMounted(() => { void refreshGroups() })
       <section v-if="detailLoading" class="created-state"><span class="loading-orbit" />正在打开活动详情…</section>
       <section v-else-if="detailError" class="created-state created-state--error"><strong>{{ detailError }}</strong><button class="created-button created-button--ghost" type="button" @click="backToList">返回我的活动</button></section>
       <template v-else-if="detail">
-        <button class="created-back" type="button" @click="backToList">← 返回我的活动</button>
-        <div class="created-detail__heading"><div><div class="created-eyebrow">YOUR NEXT JOURNEY</div><h2>{{ detail.name }}</h2></div><span class="created-status">{{ detail.status === 'DISSOLVED' ? '已解散' : '共建中' }}</span></div>
-        <p>活动已创建。邀请朋友加入后，可以一起讨论并补充城市、日期和需求。</p>
-        <form class="plan-editor" @submit.prevent="savePlan">
-          <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
-          <label>出行日期 <input v-model="travelDate" type="date"></label>
-          <button type="button" @click="beginEditPlan">读取当前计划</button>
-          <button type="submit">保存城市与日期</button>
-        </form>
-         <div class="created-detail__facts"><div><span>活动地点</span><strong>{{ displayCity(detail.targetCity) }}</strong></div><div><span>出行日期</span><strong>{{ displayDate(detail.travelDate) }}</strong></div><div><span>同行者</span><strong>{{ detail.members.length }} 人</strong></div></div>
+        <DetailSummaryHeader :detail="detail" :is-owner="isOwner" @back="backToList" @invite="inviteOpen = true" @edit="beginEditPlan" />
+        <div class="created-detail__columns">
+          <GroupChatPanel :group-id="detail.id" :members="detail.members" />
+          <div class="created-detail__work">
+            <form v-if="isOwner && planEditing" class="plan-editor" @submit.prevent="savePlan">
+              <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
+              <label>出行日期 <input v-model="travelDate" type="date"></label>
+              <button type="submit">保存城市与日期</button>
+              <button type="button" @click="planEditing = false">取消</button>
+            </form>
          <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>经度<input v-model.number="demandForm.origin.longitude" type="number" step="any" min="-180" max="180" required></label><label>纬度<input v-model.number="demandForm.origin.latitude" type="number" step="any" min="-90" max="90" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><label>活动区域（逗号分隔）<input v-model="demandAreasText"></label><label>参与成员 ID（逗号分隔）<input v-model="demandParticipantsText"></label><label class="demand-form__wide">可用时间段（JSON 数组）<textarea v-model="demandTimeSlotsText" rows="4" required></textarea></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}（{{ demand.origin.longitude }}, {{ demand.origin.latitude }}）</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>活动区域</dt><dd>{{ demand.activityAreas.join('、') || '待商定' }}</dd></div><div><dt>可用时间段</dt><dd>{{ demand.availableTimeSlots.length }} 个时间段</dd></div><div><dt>参与成员</dt><dd>{{ demand.participantIds.length }} 人</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} - {{ demand.budgetMax ?? '不限' }}</dd></div></dl></section>
-        <div class="created-detail__steps"><div><b>01 · 邀请朋友</b><span>把同行者加进活动</span></div><div><b>02 · 一起商量</b><span>讨论时间、地点和偏好</span></div><div><b>03 · 形成计划</b><span>整理成大家认可的行程</span></div></div>
-        <section class="discussion-panel" aria-label="活动讨论区"><h3>活动讨论</h3><div v-if="discussionLoading">正在加载消息…</div><div v-else-if="discussionError" role="alert">{{ discussionError }} <button type="button" @click="detail && loadDiscussion(detail.id)">重试</button></div><div v-else-if="!messages.length">还没有消息，来说点什么吧。</div><ul v-else><li v-for="message in messages" :key="message.id"><span>{{ message.content }}</span></li></ul><form @submit.prevent="detail && sendDiscussion(detail.id)"><input v-model="draft" :disabled="discussionSending" maxlength="2000" placeholder="说点什么…"><button type="submit" :disabled="discussionSending || !draft.trim()">{{ discussionSending ? '发送中…' : '发送' }}</button></form></section>
          <div class="created-members"><h3>同行者</h3><div v-for="member in detail.members" :key="member.userId" class="created-member"><span class="created-member__avatar">{{ (member.nickname || member.username || '?')[0] }}</span><div><strong>{{ member.nickname || member.username }}</strong><span>@{{ member.username }}</span></div><b>{{ displayRole(member.role) }}</b></div></div>
+          </div>
+        </div>
+        <FriendInviteDrawer :group-id="detail.id" :members="detail.members" :open="inviteOpen" @close="inviteOpen = false" @toast="(message) => emit('toast', message)" />
       </template>
     </section>
 
@@ -401,6 +408,8 @@ onMounted(() => { void refreshGroups() })
 .drawer-enter-from .act-drawer, .drawer-leave-to .act-drawer { transform:translateX(100%); }
 
 .created-detail { margin-top:28px; }
+.created-detail__columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:start; margin-top:20px; }
+.created-detail__work { display:flex; flex-direction:column; gap:24px; }
 .demand-panel { margin-top:28px; border-top:1px solid var(--created-line); padding-top:18px; }
 .demand-panel__head { display:flex; align-items:center; justify-content:space-between; }
 .demand-panel h3 { margin:0 0 12px; font-size:14px; }
@@ -432,7 +441,7 @@ onMounted(() => { void refreshGroups() })
 .created-member span { color:var(--created-muted); font-size:10px; }
 .created-member b { color:var(--created-green); font-size:10px; }
 
-@media (max-width:900px) { .created-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+@media (max-width:900px) { .created-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } .created-detail__columns { grid-template-columns:1fr; } }
 @media (max-width:850px) { .created-empty--route { grid-template-columns:.85fr 1fr; gap:22px; padding-left:0; padding-right:0; } .created-route-art { height:210px; } }
 @media (max-width:620px) { .created-page-head { align-items:flex-start; padding-bottom:17px; } .created-page-head h1 { font-size:22px; } .created-page-head p { font-size:11px; } .created-empty--route { display:flex; flex-direction:column; align-items:stretch; gap:0; min-height:0; padding:28px 3px 24px; } .created-route-art { height:175px; align-self:center; } .created-route-art__stamp { right:9%; } .created-copy { max-width:none; } .created-copy h2 { font-size:24px; } .created-copy .created-button { margin-top:18px; } .created-foot { margin-top:20px; } .created-grid { grid-template-columns:1fr; } .created-toolbar { align-items:flex-start; flex-direction:column; gap:10px; } .created-detail__facts, .created-detail__steps { grid-template-columns:1fr; gap:3px; } .created-detail__steps > div { padding:10px 0; } }
 @media (prefers-reduced-motion: reduce) { .created-button, .act-card { transition:none; } }
