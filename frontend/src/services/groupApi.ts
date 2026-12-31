@@ -1,13 +1,14 @@
 import type { ApiEnvelope } from '../types/auth'
-import type { CreateGroupInput, GroupDemand, GroupDemandInput, GroupDetail, GroupInvitation, GroupSummary } from '../types/group'
+import type { CreateGroupInput, DiscussionPage, GroupDemand, GroupDemandInput, GroupDetail, GroupInvitation, GroupSummary, ParticipatingGroupSummary } from '../types/group'
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, emptyNotFoundMessage?: string): Promise<T> {
   const token = localStorage.getItem('tripmate_token') || sessionStorage.getItem('tripmate_token')
   const response = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers },
     ...init,
   })
   const payload = await response.json().catch(() => null) as ApiEnvelope<T> | null
+  if (response.status === 404 && emptyNotFoundMessage && payload?.message === emptyNotFoundMessage) return null as T
   if (!response.ok || !payload || payload.code !== 0) {
     throw new Error(payload?.message || '群组服务暂时不可用')
   }
@@ -15,6 +16,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const groupApi = {
+  participating() {
+    return request<ParticipatingGroupSummary[]>('/api/v1/groups/participating')
+  },
   list() {
     return request<GroupSummary[]>('/api/v1/groups')
   },
@@ -23,6 +27,12 @@ export const groupApi = {
   },
   detail(groupId: number) {
     return request<GroupDetail>(`/api/v1/groups/${groupId}`)
+  },
+  discussion(groupId: number, page: number, size: number) {
+    return request<DiscussionPage>(`/api/v1/groups/${groupId}/discussion?page=${page}&size=${size}`)
+  },
+  participatingDemand(groupId: number) {
+    return request<GroupDemand | null>(`/api/v1/groups/${groupId}/demand`, undefined, '群组需求不存在')
   },
   update(groupId: number, input: { targetCity?: string | null; travelDate?: string | null }) {
     return request<GroupSummary>(`/api/v1/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify(input) })

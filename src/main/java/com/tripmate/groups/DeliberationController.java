@@ -3,6 +3,7 @@ package com.tripmate.groups;
 import com.tripmate.auth.AuthSessionService;
 import com.tripmate.common.ApiResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
@@ -53,6 +54,13 @@ public class DeliberationController {
     public ApiResponse<DeliberationResponses.Detail> get(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable Long groupId, @PathVariable Long id) {
         return ApiResponse.ok(service.get(userId(authorization), groupId, id));
+    }
+
+    @GetMapping
+    public ApiResponse<List<DeliberationResponses.Detail>> list(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long groupId) {
+        return ApiResponse.ok(service.list(userId(authorization), groupId));
     }
 
     @PatchMapping("/{id}/state")
