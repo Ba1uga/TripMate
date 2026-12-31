@@ -47,7 +47,8 @@ public class DeliberationIntentService {
             throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
         }
         if (pendingId == null) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
-        var detail = deliberations.create(userId, groupId, new DeliberationRequests.Create(request.topic()));
+        String topicType = jdbc.queryForObject("SELECT COALESCE(topic_type,'GENERAL') FROM deliberation_intents WHERE id=?", String.class, request.intentId());
+        var detail = deliberations.create(userId, groupId, new DeliberationRequests.Create(request.topic(), topicType));
         Long sessionId = jdbc.queryForObject("SELECT id FROM deliberation_sessions WHERE deliberation_id=? ORDER BY id DESC LIMIT 1", Long.class, detail.id());
         int updated = jdbc.update("UPDATE deliberation_intents SET status='CONFIRMED', deliberation_id=? WHERE id=? AND status='PENDING'", detail.id(), request.intentId());
         if (updated != 1) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
