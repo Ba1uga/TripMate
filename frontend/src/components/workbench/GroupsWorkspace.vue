@@ -22,6 +22,7 @@ import {
   type StageFilter,
 } from '../../domain/activityStage'
 
+const props = defineProps<{ currentUserId: number | null }>()
 const emit = defineEmits<{ toast: [message: string] }>()
 
 const {
@@ -215,7 +216,7 @@ onMounted(() => { void refreshGroups() })
           <button type="button" role="tab" :aria-selected="mobilePanel === 'deliberation'" :class="{ 'is-on': mobilePanel === 'deliberation' }" @click="mobilePanel = 'deliberation'">协商</button>
         </div>
         <div class="created-detail__columns" :class="`is-mobile-${mobilePanel}`">
-          <GroupChatPanel :key="detail.id" class="created-detail__discussion" :group-id="detail.id" :members="detail.members" @messages="chatMessages = $event" />
+          <GroupChatPanel :key="detail.id" class="created-detail__discussion" :group-id="detail.id" :members="detail.members" :current-user-id="props.currentUserId" :status="detail.status" @messages="chatMessages = $event" />
           <div class="created-detail__work">
              <DeliberationIntentWorkcard :key="detail.id" class="created-detail__deliberation" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
              <DayPlanWorkspace :group-id="detail.id" :is-owner="isOwner" />
