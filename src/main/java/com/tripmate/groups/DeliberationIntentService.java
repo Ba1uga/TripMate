@@ -31,8 +31,8 @@ public class DeliberationIntentService {
         } catch (RuntimeException ex) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_INTENT_UNAVAILABLE", "AI 意图服务暂时不可用");
         }
-        Long intentId = jdbc.queryForObject("INSERT INTO deliberation_intents(group_id,requester_id,title,summary,options) VALUES (?,?,?,?,?::jsonb) RETURNING id",
-                Long.class, groupId, userId, suggestion.title(), suggestion.summary(), toJson(suggestion.options()));
+        Long intentId = jdbc.queryForObject("INSERT INTO deliberation_intents(group_id,requester_id,title,summary,options,topic_type) VALUES (?,?,?,?,?::jsonb,?) RETURNING id",
+                Long.class, groupId, userId, suggestion.title(), suggestion.summary(), toJson(suggestion.options()), suggestion.topicType());
         return new DeliberationIntentResponses.Suggestion(intentId, suggestion.title(), suggestion.summary(), suggestion.options(), "PENDING", Instant.now());
     }
 
