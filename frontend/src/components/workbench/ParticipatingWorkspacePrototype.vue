@@ -3,11 +3,12 @@ import { computed, onMounted, watch, nextTick } from 'vue'
 import { formatMessageTime, messageSenderName, type MemberDisplay } from '../../domain/chatMessages'
 import { useParticipatingWorkspace } from '../../composables/useParticipatingWorkspace'
 import type { ParticipatingGroupSummary } from '../../types/group'
+import GroupChatPanel from './GroupChatPanel.vue'
 
 const workspace = useParticipatingWorkspace()
-const { selectedId } = defineProps<{ selectedId: number | null }>()
+const props = defineProps<{ selectedId: number | null; currentUserId: number | null }>()
 const selectedGroup = computed(() => workspace.list.state.value.status === 'ready'
-  ? workspace.list.state.value.data.find((group) => group.id === selectedId) ?? null : null)
+  ? workspace.list.state.value.data.find((group) => group.id === props.selectedId) ?? null : null)
 const activeDetail = computed(() => workspace.detail.state.value.status === 'ready' ? workspace.detail.state.value.data : null)
 const groupItems = computed(() => workspace.list.state.value.status === 'ready' ? workspace.list.state.value.data : [])
 const activeItems = computed(() => groupItems.value.filter(({ status }) => status === 'ACTIVE'))
@@ -21,7 +22,7 @@ function label(member: MemberDisplay | undefined) { return member?.nickname || m
 function open(group: ParticipatingGroupSummary) { window.location.hash = `#/joined/${group.id}` }
 function back() { window.location.hash = '#/joined' }
 function jump(id: string) { document.getElementById(id)?.scrollIntoView({ block: 'start' }) }
-watch(() => selectedId, async (id) => {
+watch(() => props.selectedId, async (id) => {
   void workspace.open(id)
   await nextTick()
   document.querySelector('.workbench-main')?.scrollTo({ top: 0 })
@@ -31,7 +32,7 @@ onMounted(() => { void workspace.loadList() })
 
 <template>
   <div class="participating-prototype">
-    <template v-if="selectedId === null">
+    <template v-if="props.selectedId === null">
       <header class="pp-head">
         <div><p class="pp-kicker">SHARED JOURNEYS</p><h1>参与的活动</h1><p class="pp-subtitle">和同行的人一起，把旅程慢慢定下来。</p></div>
         <div v-if="workspace.list.state.value.status === 'ready'" class="pp-count"><strong>{{ activeItems.length }}</strong><span>项进行中</span></div>
@@ -60,7 +61,7 @@ onMounted(() => { void workspace.loadList() })
     <section v-else class="pp-detail">
       <button class="pp-back" type="button" @click="back"><span aria-hidden="true">←</span> 返回参与活动</button>
       <section v-if="workspace.detail.state.value.status === 'loading' || workspace.detail.state.value.status === 'idle'" class="pp-state-panel" role="status">正在打开活动详情…</section>
-      <section v-else-if="workspace.detail.state.value.status === 'error'" class="pp-state-panel pp-error" role="alert"><strong>活动详情暂时无法加载</strong><button type="button" class="pp-retry" @click="workspace.open(selectedId)">重新加载</button></section>
+       <section v-else-if="workspace.detail.state.value.status === 'error'" class="pp-state-panel pp-error" role="alert"><strong>活动详情暂时无法加载</strong><button type="button" class="pp-retry" @click="workspace.open(props.selectedId)">重新加载</button></section>
       <template v-else-if="activeDetail">
         <div v-if="activeDetail.status === 'DISSOLVED'" class="pp-readonly-banner" role="note"><strong>历史活动 · 只读</strong><span>活动已解散，以下内容仅供查看。</span></div>
         <header class="pp-detail-hero"><div><p class="pp-kicker">SHARED JOURNEY · {{ activeDetail.status === 'DISSOLVED' ? 'HISTORY' : 'ACTIVE' }}</p><div class="pp-detail-title"><h1>{{ activeDetail.name }}</h1><span class="pp-state" :class="{ 'pp-state--closed': activeDetail.status === 'DISSOLVED' }"><i />{{ activeDetail.status === 'DISSOLVED' ? '已解散' : '进行中' }}</span></div><p class="pp-detail-meta">{{ activeDetail.targetCity || '待商定' }} <span>·</span> {{ activeDetail.travelDate || '日期待商定' }}</p></div></header>
@@ -68,11 +69,8 @@ onMounted(() => { void workspace.loadList() })
         <nav class="pp-detail-nav" aria-label="活动内容"><a href="#pp-discussion" @click.prevent="jump('pp-discussion')">讨论</a><a href="#pp-deliberation" @click.prevent="jump('pp-deliberation')">协商</a><a href="#pp-plan" @click.prevent="jump('pp-plan')">当天计划</a><a href="#pp-demand" @click.prevent="jump('pp-demand')">公共需求</a><a href="#pp-members" @click.prevent="jump('pp-members')">成员</a></nav>
         <section class="pp-detail-content">
           <div class="pp-main-column">
-            <article id="pp-discussion" class="pp-module"><header><div><p class="pp-kicker">DISCUSSION</p><h2>活动讨论</h2></div></header>
-              <div v-if="workspace.discussion.state.value.status === 'loading' || workspace.discussion.state.value.status === 'idle'" class="pp-resource-state" role="status">正在读取讨论…</div>
-              <div v-else-if="workspace.discussion.state.value.status === 'error'" class="pp-resource-state pp-error" role="alert">讨论加载失败 <button class="pp-retry" type="button" @click="workspace.loadDiscussion(0, 50)">重试</button></div>
-              <div v-else-if="!discussionPage?.items.length" class="pp-resource-state">还没有讨论消息。</div>
-              <div v-else class="pp-messages"><div v-for="message in discussionPage.items" :key="message.id" class="pp-message"><span class="pp-message-avatar">{{ label(membersById.get(message.senderId)).slice(0, 1) }}</span><div><div class="pp-message-meta"><strong>{{ messageSenderName(message.senderId, membersById) }}</strong><time>{{ formatMessageTime(message.createdAt) }}</time></div><p>{{ message.content }}</p></div></div><button v-if="discussionPage.hasNext" class="pp-text-link" type="button" @click="workspace.loadDiscussion(discussionPage.page + 1, 50)">查看更多讨论 →</button></div>
+             <article id="pp-discussion" class="pp-module"><header><div><p class="pp-kicker">DISCUSSION</p><h2>活动讨论</h2></div></header>
+               <GroupChatPanel :key="activeDetail.id" :group-id="activeDetail.id" :members="activeDetail.members" :current-user-id="currentUserId" :status="activeDetail.status" />
             </article>
             <article id="pp-deliberation" class="pp-module"><header><div><p class="pp-kicker">DELIBERATION</p><h2>活动协商</h2></div></header>
               <div v-if="workspace.deliberations.state.value.status === 'loading' || workspace.deliberations.state.value.status === 'idle'" class="pp-resource-state" role="status">正在读取协商…</div><div v-else-if="workspace.deliberations.state.value.status === 'error'" class="pp-resource-state pp-error" role="alert">协商暂时不可用 <button class="pp-retry" type="button" @click="workspace.retryDeliberations(activeDetail.id)">重试</button></div><div v-else-if="!deliberationItems.length" class="pp-resource-state">还没有协商话题。</div><div v-else class="pp-topic-list"><div v-for="topic in deliberationItems" :key="topic.id" class="pp-topic"><span class="pp-topic-icon">{{ topic.status === 'OPEN' ? '进行中' : '已结束' }}</span><div><strong>{{ topic.topic }}</strong><small>{{ topic.status }}</small></div></div></div>
