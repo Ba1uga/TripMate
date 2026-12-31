@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { groupApi } from '../services/groupApi'
-import type { CreateGroupInput, GroupDetail, GroupSummary } from '../types/group'
+import type { CreateGroupInput, GroupDemand, GroupDemandInput, GroupDetail, GroupSummary } from '../types/group'
 
 const FALLBACK = '待商定'
 
@@ -34,6 +34,10 @@ export function useGroups() {
   const detail = ref<GroupDetail | null>(null)
   const detailLoading = ref(false)
   const detailError = ref('')
+  const demand = ref<GroupDemand | null>(null)
+  const demandLoading = ref(false)
+  const demandError = ref('')
+  const demandSaving = ref(false)
 
   const name = ref('')
   const targetCity = ref('')
@@ -61,11 +65,22 @@ export function useGroups() {
     detailError.value = ''
     try {
       detail.value = await groupApi.detail(groupId)
+      demandLoading.value = true
+      try { demand.value = await groupApi.demand(groupId) } catch (cause) { demandError.value = cause instanceof Error ? cause.message : '公共需求加载失败' }
+      finally { demandLoading.value = false }
     } catch (cause) {
       detailError.value = cause instanceof Error ? cause.message : '活动详情加载失败'
     } finally {
       detailLoading.value = false
     }
+  }
+
+  async function updateDemand(groupId: number, input: GroupDemandInput): Promise<boolean> {
+    demandSaving.value = true
+    demandError.value = ''
+    try { demand.value = await groupApi.updateDemand(groupId, input); return true }
+    catch (cause) { demandError.value = cause instanceof Error ? cause.message : '公共需求保存失败'; return false }
+    finally { demandSaving.value = false }
   }
 
   async function create(): Promise<GroupSummary | null> {
@@ -97,6 +112,15 @@ export function useGroups() {
     }
   }
 
+  async function updatePlan(groupId: number): Promise<boolean> {
+    try {
+      const updated = await groupApi.update(groupId, { targetCity: targetCity.value.trim() || null, travelDate: travelDate.value || null })
+      groups.value = groups.value.map((g) => g.id === updated.id ? updated : g)
+      if (detail.value?.id === groupId) detail.value = { ...detail.value, targetCity: updated.targetCity, travelDate: updated.travelDate }
+      return true
+    } catch (cause) { createError.value = cause instanceof Error ? cause.message : '计划更新失败'; return false }
+  }
+
   function closeDetail() {
     detail.value = null
     detailError.value = ''
@@ -104,8 +128,8 @@ export function useGroups() {
 
   return {
     groups, loading, error,
-    detail, detailLoading, detailError,
+    detail, detailLoading, detailError, demand, demandLoading, demandError, demandSaving,
     name, targetCity, travelDate, submitting, createError, canSubmit,
-    load, openDetail, create, closeDetail,
+    load, openDetail, create, updatePlan, updateDemand, closeDetail,
   }
 }
