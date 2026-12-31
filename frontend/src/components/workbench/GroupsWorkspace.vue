@@ -4,6 +4,7 @@ import { displayCity, displayDate, displayRole, useGroups } from '../../composab
 import DetailSummaryHeader from './DetailSummaryHeader.vue'
 import FriendInviteDrawer from './FriendInviteDrawer.vue'
 import GroupChatPanel from './GroupChatPanel.vue'
+import DeliberationIntentWorkcard from './DeliberationIntentWorkcard.vue'
 import type { GroupDemandInput, GroupSummary } from '../../types/group'
 import {
   deriveStage,
@@ -53,6 +54,8 @@ const filter = ref<StageFilter>('all')
 const sort = ref<ActivitySort>('recent')
 const inviteOpen = ref(false)
 const planEditing = ref(false)
+const chatMessages = ref<string[]>([])
+const activeDeliberation = ref<{ deliberationId: number; sessionId: number } | null>(null)
 
 const visibleGroups = computed(() => {
   const filtered = filterGroups(groups.value, filter.value)
@@ -79,10 +82,10 @@ function progressOf(group: GroupSummary): number {
 }
 
 // 准备度提示：如实列出尚未确定的信息，不伪造百分比。
-function readinessText(group: GroupSummary): string {
+function readinessText(group: Pick<GroupSummary, 'targetCity' | 'travelDate'>): string {
   const missing: string[] = []
-  if (!hasCity(group)) missing.push('城市')
-  if (!hasDate(group)) missing.push('日期')
+  if (!group.targetCity) missing.push('城市')
+  if (!group.travelDate) missing.push('日期')
   if (missing.length) return `待定${missing.join('、')}`
   return '正在和成员一起商量'
 }
@@ -119,6 +122,7 @@ async function onCreate() {
 }
 
 async function showDetail(groupId: number) {
+  chatMessages.value = []
   await openDetail(groupId)
   view.value = 'detail'
 }
@@ -169,6 +173,11 @@ function backToList() {
   view.value = 'list'
 }
 
+function onDeliberationStarted(result: { deliberationId: number; sessionId: number }) {
+  activeDeliberation.value = result
+  emit('toast', '已进入共享协商会话')
+}
+
 onMounted(() => { void refreshGroups() })
 </script>
 
@@ -198,8 +207,9 @@ onMounted(() => { void refreshGroups() })
       <template v-else-if="detail">
         <DetailSummaryHeader :detail="detail" :is-owner="isOwner" @back="backToList" @invite="inviteOpen = true" @edit="beginEditPlan" />
         <div class="created-detail__columns">
-          <GroupChatPanel :group-id="detail.id" :members="detail.members" />
-          <div class="created-detail__work">
+          <GroupChatPanel :key="detail.id" :group-id="detail.id" :members="detail.members" @messages="chatMessages = $event" />
+         <div class="created-detail__work">
+            <DeliberationIntentWorkcard :key="detail.id" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
             <form v-if="isOwner && planEditing" class="plan-editor" @submit.prevent="savePlan">
               <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
               <label>出行日期 <input v-model="travelDate" type="date"></label>
