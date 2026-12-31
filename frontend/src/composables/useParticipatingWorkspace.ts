@@ -36,7 +36,8 @@ export function useParticipatingWorkspace(api = {
   let selected: number | null = null
 
   function loadList() {
-    return list.load(async () => (await api.list()).filter(({ role, status }) => status === 'ACTIVE' && (role === undefined || role === 'MEMBER')))
+    return list.load(async () => (await api.list()).filter(({ role, status }) =>
+      (role === undefined || role === 'MEMBER') && (status === 'ACTIVE' || status === 'DISSOLVED')))
   }
   function open(id: number | null) {
     selected = id
@@ -44,7 +45,7 @@ export function useParticipatingWorkspace(api = {
     if (id === null) return
     return detail.load(async () => {
       const value = await api.detail(id)
-      if (value.status !== 'ACTIVE' || value.id !== id || value.members.length === 0) throw new Error('活动不可用')
+      if (!['ACTIVE', 'DISSOLVED'].includes(value.status) || value.id !== id || value.members.length === 0) throw new Error('活动不可用')
       return value
     }).then(() => {
       if (selected !== id || detail.state.value.status !== 'ready') return

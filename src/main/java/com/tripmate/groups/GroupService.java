@@ -64,7 +64,7 @@ public class GroupService {
                 JOIN group_members owner_member ON owner_member.group_id = g.id
                      AND owner_member.role = 'OWNER' AND owner_member.left_at IS NULL
                 JOIN users owner_user ON owner_user.id = owner_member.user_id
-                WHERE gm.role = 'MEMBER' AND gm.left_at IS NULL AND g.status = 'ACTIVE'
+                 WHERE gm.role = 'MEMBER' AND gm.left_at IS NULL AND g.status IN ('ACTIVE','DISSOLVED')
                 ORDER BY g.updated_at DESC, g.id DESC
                 """, (rs, rowNum) -> new GroupResponses.ParticipatingSummary(
                 rs.getLong("id"), rs.getString("name"), rs.getString("target_city"),
@@ -74,7 +74,7 @@ public class GroupService {
 
     public GroupResponses.Detail detail(Long userId, Long groupId) {
         auth.me(userId);
-        requireMembership(userId, groupId);
+        requireReadableMember(userId, groupId);
         GroupRow group = jdbc.query("""
                 SELECT id, name, target_city, travel_date, status, created_at, updated_at
                 FROM travel_groups WHERE id = ?
@@ -96,7 +96,7 @@ public class GroupService {
     @Transactional
     public GroupResponses.Summary updatePlan(Long userId, Long groupId, GroupRequests.UpdatePlan request) {
         auth.me(userId);
-        requireMembership(userId, groupId);
+        requireReadableMember(userId, groupId);
         requireOwner(userId, groupId);
         String status = jdbc.queryForObject("SELECT status FROM travel_groups WHERE id = ?", String.class, groupId);
         if ("DISSOLVED".equals(status)) {
@@ -147,6 +147,14 @@ public class GroupService {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
         }
     }
+
+    private void requireReadableMember(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM group_members WHERE group_id = ? AND user_id = ? AND left_at IS NULL",
+                Integer.class, groupId, userId);
+        if (count == null || count == 0) throw notFound();
+    }
+
 
     private GroupRow mapGroup(ResultSet rs, int rowNum) throws SQLException {
         return new GroupRow(rs.getLong("id"), rs.getString("name"), rs.getString("target_city"),

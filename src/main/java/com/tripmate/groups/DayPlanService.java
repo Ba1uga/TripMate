@@ -23,7 +23,7 @@ public class DayPlanService {
 
     @Transactional
     public DayPlanResponses.Detail generate(Long userId, Long groupId) {
-        auth.me(userId); requireMember(userId, groupId);
+        auth.me(userId); requireMember(userId, groupId); requireActiveGroup(groupId);
         List<TopicVersion> versions = jdbc.query("""
                 SELECT t.topic_type, v.content::text FROM deliberations d
                 JOIN deliberation_sessions s ON s.deliberation_id=d.id
@@ -45,7 +45,7 @@ public class DayPlanService {
     }
 
     public DayPlanResponses.Detail get(Long userId, Long groupId, Long id) {
-        auth.me(userId); requireMember(userId, groupId);
+        auth.me(userId); requireReadableMember(userId, groupId);
         try {
             return jdbc.queryForObject("""
                     SELECT p.id,p.group_id,p.status,p.overview::text,p.conflicts::text,
@@ -59,12 +59,7 @@ public class DayPlanService {
     }
 
     public DayPlanResponses.Detail latest(Long userId, Long groupId) {
-        auth.me(userId); requireMember(userId, groupId);
-        Integer active = jdbc.queryForObject("SELECT count(*) FROM travel_groups WHERE id=? AND status='ACTIVE'",
-                Integer.class, groupId);
-        if (active == null || active == 0) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "活动不存在或已解散");
-        }
+        auth.me(userId); requireReadableMember(userId, groupId);
         Long id = jdbc.query("SELECT id FROM day_plans WHERE group_id=? ORDER BY created_at DESC,id DESC LIMIT 1",
                 (rs, rowNum) -> rs.getLong(1), groupId).stream().findFirst().orElse(null);
         return id == null ? null : get(userId, groupId, id);
@@ -72,7 +67,7 @@ public class DayPlanService {
 
     @Transactional
     public DayPlanResponses.Detail vote(Long userId, Long groupId, Long id, DayPlanRequests.Vote request) {
-        auth.me(userId); requireMember(userId, groupId);
+        auth.me(userId); requireMember(userId, groupId); requireActiveGroup(groupId);
         String choice = request.choice() == null ? "" : request.choice().trim().toUpperCase();
         if (!List.of("FOR", "AGAINST").contains(choice)) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CHOICE", "当天计划投票仅支持 FOR 或 AGAINST");
         get(userId, groupId, id);
@@ -83,9 +78,18 @@ public class DayPlanService {
         return get(userId, groupId, id);
     }
 
+    private void requireActiveGroup(Long groupId) {
+        String status = jdbc.query("SELECT status FROM travel_groups WHERE id=?", (r, n) -> r.getString(1), groupId).stream().findFirst().orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组不存在"));
+        if (!"ACTIVE".equals(status)) throw new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动为只读");
+    }
+
     private void requireMember(Long userId, Long groupId) {
         Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
         if (count == null || count == 0) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
+    }
+    private void requireReadableMember(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
+        if (count == null || count == 0) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组不存在");
     }
     private record TopicVersion(String type, JsonNode content) {}
 }

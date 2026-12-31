@@ -27,6 +27,7 @@ public class DeliberationService {
     public DeliberationResponses.Detail create(Long userId, Long groupId, DeliberationRequests.Create request) {
         auth.me(userId);
         requireMember(userId, groupId);
+        requireActiveGroup(groupId);
         Long id = jdbc.queryForObject(
                 "INSERT INTO deliberations(group_id,status,created_by) VALUES (?, 'DRAFT', ?) RETURNING id",
                 Long.class, groupId, userId);
@@ -41,7 +42,7 @@ public class DeliberationService {
 
     public DeliberationResponses.Detail get(Long userId, Long groupId, Long deliberationId) {
         auth.me(userId);
-        requireMember(userId, groupId);
+        requireReadableMember(userId, groupId);
         try {
             return jdbc.queryForObject(
                     "SELECT d.id,d.group_id,d.status,COALESCE(t.name,''),d.created_by,d.updated_at "
@@ -60,8 +61,7 @@ public class DeliberationService {
 
     public List<DeliberationResponses.Detail> list(Long userId, Long groupId) {
         auth.me(userId);
-        requireMember(userId, groupId);
-        requireActiveGroup(groupId);
+        requireReadableMember(userId, groupId);
         return jdbc.query("""
                 SELECT d.id,d.group_id,d.status,COALESCE(t.name,''),d.created_by,d.updated_at
                 FROM deliberations d
@@ -81,6 +81,7 @@ public class DeliberationService {
             DeliberationRequests.State request) {
         auth.me(userId);
         requireOwner(userId, groupId);
+        requireActiveGroup(groupId);
         String target = normalize(request.status());
         if (!DELIBERATION_STATUSES.contains(target)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STATUS", "状态无效");
@@ -110,6 +111,7 @@ public class DeliberationService {
             Long topicId, String content) {
         auth.me(userId);
         requireMember(userId, groupId);
+        requireActiveGroup(groupId);
         requireTopicBelongsToDeliberation(groupId, deliberationId, topicId);
         Integer nextVersion = jdbc.queryForObject(
                 "SELECT COALESCE(MAX(v.version_no),0)+1 FROM deliberation_topic_versions v WHERE v.topic_id=?",
@@ -132,6 +134,7 @@ public class DeliberationService {
             Long topicId, Long versionId, String choice) {
         auth.me(userId);
         requireMember(userId, groupId);
+        requireActiveGroup(groupId);
         requireTopicAndVersionBelongToDeliberation(groupId, deliberationId, topicId, versionId);
         String normalizedChoice = normalize(choice);
         if (!VOTE_CHOICES.contains(normalizedChoice)) {
@@ -170,6 +173,7 @@ public class DeliberationService {
     public DeliberationResponses.Item addTopic(Long userId, Long groupId, Long deliberationId, String name, String topicType) {
         auth.me(userId);
         requireMember(userId, groupId);
+        requireActiveGroup(groupId);
         Long sessionId = jdbc.queryForObject(
                 "SELECT s.id FROM deliberation_sessions s JOIN deliberations d ON d.id=s.deliberation_id "
                         + "WHERE d.id=? AND d.group_id=? ORDER BY s.id DESC LIMIT 1",
@@ -185,6 +189,7 @@ public class DeliberationService {
     public DeliberationResponses.Status confirmVersion(Long userId, Long groupId, Long deliberationId, Long topicId, Long versionId) {
         auth.me(userId);
         requireOwner(userId, groupId);
+        requireActiveGroup(groupId);
         requireTopicAndVersionBelongToDeliberation(groupId, deliberationId, topicId, versionId);
         Integer latest = jdbc.queryForObject("SELECT MAX(version_no) FROM deliberation_topic_versions WHERE topic_id=?", Integer.class, topicId);
         Integer selected = jdbc.queryForObject("SELECT version_no FROM deliberation_topic_versions WHERE id=?", Integer.class, versionId);
@@ -201,6 +206,7 @@ public class DeliberationService {
     public DeliberationResponses.Status sessionState(Long userId, Long groupId, Long deliberationId, String status) {
         auth.me(userId);
         requireOwner(userId, groupId);
+        requireActiveGroup(groupId);
         Integer deliberationExists = jdbc.queryForObject("SELECT count(*) FROM deliberations WHERE id=? AND group_id=?",
                 Integer.class, deliberationId, groupId);
         if (deliberationExists == null || deliberationExists == 0) throw notFound("协商不存在");
@@ -221,6 +227,7 @@ public class DeliberationService {
     public DeliberationResponses.Status topicState(Long userId, Long groupId, Long deliberationId, Long topicId, String status) {
         auth.me(userId);
         requireOwner(userId, groupId);
+        requireActiveGroup(groupId);
         requireTopicBelongsToDeliberation(groupId, deliberationId, topicId);
         String normalized = normalize(status);
         if (!Set.of("OPEN", "RESOLVED", "SKIPPED").contains(normalized)) {
@@ -262,6 +269,11 @@ public class DeliberationService {
         if (count == null || count == 0) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
         }
+    }
+
+    private void requireReadableMember(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
+        if (count == null || count == 0) throw notFound("协商不存在");
     }
 
     private void requireActiveGroup(Long groupId) {

@@ -26,7 +26,7 @@ public class PreferenceService {
 
     public PreferenceResponses.Detail get(Long userId, Long groupId) {
         auth.me(userId);
-        requireMembership(userId, groupId);
+        requireReadableMember(userId, groupId);
         return find(userId, groupId).orElseGet(() -> empty(userId, groupId));
     }
 
@@ -34,6 +34,7 @@ public class PreferenceService {
     public PreferenceResponses.Detail put(Long userId, Long groupId, PreferenceRequests.Update request) {
         auth.me(userId);
         requireMembership(userId, groupId);
+        requireActiveGroup(groupId);
         String indoor = value(request.indoorOutdoor(), "ANY");
         String consumption = value(request.consumptionPreference(), "MODERATE");
         String dietary = value(request.dietaryScene(), "NONE");
@@ -92,8 +93,18 @@ public class PreferenceService {
     private String json(Object value) { try { return mapper.writeValueAsString(value == null ? List.of() : value); } catch (RuntimeException ex) { throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "JSON 字段格式错误"); } }
     private String value(String value, String fallback) { return value == null || value.isBlank() ? fallback : value; }
 
+    private void requireActiveGroup(Long groupId) {
+        String status = jdbc.query("SELECT status FROM travel_groups WHERE id=?", (r, n) -> r.getString(1), groupId).stream().findFirst().orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组不存在"));
+        if (!"ACTIVE".equals(status)) throw new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动为只读");
+    }
+
     private void requireMembership(Long userId, Long groupId) {
         Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
         if (count == null || count == 0) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "你不是该群成员");
+    }
+
+    private void requireReadableMember(Long userId, Long groupId) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND left_at IS NULL", Integer.class, groupId, userId);
+        if (count == null || count == 0) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "群组不存在");
     }
 }
