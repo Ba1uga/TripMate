@@ -33,7 +33,7 @@ public class DeliberationService {
                 "INSERT INTO deliberation_sessions(deliberation_id,started_by) VALUES (?,?) RETURNING id",
                 Long.class, id, userId);
         jdbc.update("INSERT INTO deliberation_topics(session_id,topic_type,name,created_by) VALUES (?,?,?,?)",
-                sessionId, "GENERAL", request.topic().trim(), userId);
+                sessionId, normalizeTopicType(request.topicType()), request.topic().trim(), userId);
         audit(id, userId, "DELIBERATION", id, "CREATED");
         return get(userId, groupId, id);
     }
@@ -99,6 +99,7 @@ public class DeliberationService {
                 "INSERT INTO deliberation_topic_versions(topic_id,version_no,content,created_by) "
                         + "VALUES (?,?,?::jsonb,?) RETURNING id",
                 Long.class, topicId, nextVersion, content, userId);
+        jdbc.update("UPDATE deliberation_topics SET status='OPEN' WHERE id=? AND status='RESOLVED'", topicId);
         audit(deliberationId, userId, "VERSION", versionId, "CREATED");
         return jdbc.queryForObject(
                 "SELECT id,version_no,content::text,created_by,created_at "
@@ -143,6 +144,11 @@ public class DeliberationService {
 
     @Transactional
     public DeliberationResponses.Item addTopic(Long userId, Long groupId, Long deliberationId, String name) {
+        return addTopic(userId, groupId, deliberationId, name, null);
+    }
+
+    @Transactional
+    public DeliberationResponses.Item addTopic(Long userId, Long groupId, Long deliberationId, String name, String topicType) {
         auth.me(userId);
         requireMember(userId, groupId);
         Long sessionId = jdbc.queryForObject(
@@ -151,9 +157,25 @@ public class DeliberationService {
                 Long.class, deliberationId, groupId);
         Long topicId = jdbc.queryForObject(
                 "INSERT INTO deliberation_topics(session_id,topic_type,name,created_by) VALUES (?,?,?,?) RETURNING id",
-                Long.class, sessionId, "GENERAL", name.trim(), userId);
+                Long.class, sessionId, normalizeTopicType(topicType), name.trim(), userId);
         audit(deliberationId, userId, "TOPIC", topicId, "CREATED");
         return new DeliberationResponses.Item(topicId, null, name.trim(), userId, null, java.time.Instant.now());
+    }
+
+    @Transactional
+    public DeliberationResponses.Status confirmVersion(Long userId, Long groupId, Long deliberationId, Long topicId, Long versionId) {
+        auth.me(userId);
+        requireOwner(userId, groupId);
+        requireTopicAndVersionBelongToDeliberation(groupId, deliberationId, topicId, versionId);
+        Integer latest = jdbc.queryForObject("SELECT MAX(version_no) FROM deliberation_topic_versions WHERE topic_id=?", Integer.class, topicId);
+        Integer selected = jdbc.queryForObject("SELECT version_no FROM deliberation_topic_versions WHERE id=?", Integer.class, versionId);
+        if (latest == null || !latest.equals(selected)) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_NOT_LATEST", "只能确认最新版本");
+        }
+        jdbc.update("UPDATE deliberation_topic_versions SET is_confirmed=TRUE,confirmed_by=?,confirmed_at=CURRENT_TIMESTAMP WHERE id=?", userId, versionId);
+        jdbc.update("UPDATE deliberation_topics SET status='RESOLVED' WHERE id=?", topicId);
+        return jdbc.queryForObject("SELECT id,status,created_at FROM deliberation_topics WHERE id=?",
+                (rs, rowNum) -> new DeliberationResponses.Status(rs.getLong(1), rs.getString(2), rs.getTimestamp(3).toInstant()), topicId);
     }
 
     @Transactional
@@ -236,6 +258,11 @@ public class DeliberationService {
 
     private String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String normalizeTopicType(String value) {
+        String normalized = normalize(value);
+        return Set.of("GENERAL", "PLACE", "DINING", "ACTIVITY").contains(normalized) ? normalized : "GENERAL";
     }
 
     private ApiException notFound(String message) {

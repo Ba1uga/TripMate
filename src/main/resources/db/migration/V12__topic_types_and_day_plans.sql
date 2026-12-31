@@ -1,0 +1,21 @@
+ALTER TABLE deliberation_intents ADD COLUMN IF NOT EXISTS topic_type VARCHAR(32) NOT NULL DEFAULT 'GENERAL';
+
+CREATE TABLE IF NOT EXISTS day_plans (
+  id BIGSERIAL PRIMARY KEY,
+  group_id BIGINT NOT NULL REFERENCES travel_groups(id),
+  status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','CONFIRMED')),
+  overview JSONB NOT NULL DEFAULT '{}'::jsonb,
+  conflicts JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_by BIGINT NOT NULL REFERENCES users(id),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  confirmed_at TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS day_plan_votes (
+  id BIGSERIAL PRIMARY KEY,
+  day_plan_id BIGINT NOT NULL REFERENCES day_plans(id) ON DELETE CASCADE,
+  voter_id BIGINT NOT NULL REFERENCES users(id),
+  choice VARCHAR(16) NOT NULL CHECK (choice IN ('FOR','AGAINST')),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(day_plan_id,voter_id)
+);
