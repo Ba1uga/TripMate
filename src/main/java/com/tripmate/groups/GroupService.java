@@ -52,6 +52,26 @@ public class GroupService {
                 rs.getString("role"), rs.getInt("member_count")), userId);
     }
 
+    public List<GroupResponses.ParticipatingSummary> listParticipating(Long userId) {
+        auth.me(userId);
+        return jdbc.query("""
+                SELECT g.id, g.name, g.target_city, g.travel_date, g.status,
+                       (SELECT count(*) FROM group_members all_gm
+                        WHERE all_gm.group_id = g.id AND all_gm.left_at IS NULL) AS member_count,
+                       COALESCE(NULLIF(owner_user.nickname, ''), owner_user.username) AS owner_name
+                FROM travel_groups g
+                JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ?
+                JOIN group_members owner_member ON owner_member.group_id = g.id
+                     AND owner_member.role = 'OWNER' AND owner_member.left_at IS NULL
+                JOIN users owner_user ON owner_user.id = owner_member.user_id
+                WHERE gm.role = 'MEMBER' AND gm.left_at IS NULL AND g.status = 'ACTIVE'
+                ORDER BY g.updated_at DESC, g.id DESC
+                """, (rs, rowNum) -> new GroupResponses.ParticipatingSummary(
+                rs.getLong("id"), rs.getString("name"), rs.getString("target_city"),
+                rs.getObject("travel_date", LocalDate.class), rs.getString("status"),
+                rs.getInt("member_count"), rs.getString("owner_name")), userId);
+    }
+
     public GroupResponses.Detail detail(Long userId, Long groupId) {
         auth.me(userId);
         requireMembership(userId, groupId);

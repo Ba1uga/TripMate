@@ -31,6 +31,12 @@ public class GroupController {
         return ApiResponse.ok(groups.list(sessions.requireUserId(bearerToken(authorization))));
     }
 
+    @GetMapping("/participating")
+    public ApiResponse<List<GroupResponses.ParticipatingSummary>> listParticipating(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return ApiResponse.ok(groups.listParticipating(sessions.requireUserId(bearerToken(authorization))));
+    }
+
     @PostMapping
     public ApiResponse<GroupResponses.Summary> create(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

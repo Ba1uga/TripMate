@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ActionQueue from './ActionQueue.vue'
 import ActivityFeed from './ActivityFeed.vue'
 import FriendsWorkspace from './FriendsWorkspace.vue'
 import GroupsWorkspace from './GroupsWorkspace.vue'
+import ParticipatingWorkspacePrototype from './ParticipatingWorkspacePrototype.vue'
 import JourneyCard from './JourneyCard.vue'
 import MemberPanel from './MemberPanel.vue'
 import ToastRegion from './ToastRegion.vue'
@@ -14,7 +15,7 @@ import { useWorkbench } from '../../composables/useWorkbench'
 import type { User } from '../../types/auth'
 import type { WorkbenchNavItem } from '../../types/workbench'
 
-const navItems: WorkbenchNavItem[] = [{ key: 'home', label: '首页' }, { key: 'friends', label: '好友' }, { key: 'joined', label: '参与活动', unread: 2 }, { key: 'created', label: '发起活动' }, { key: 'messages', label: '消息', unread: 3 }, { key: 'settings', label: '设置' }]
+const navItems: WorkbenchNavItem[] = [{ key: 'home', label: '首页' }, { key: 'friends', label: '好友' }, { key: 'joined', label: '参与活动' }, { key: 'created', label: '发起活动' }, { key: 'messages', label: '消息', unread: 3 }, { key: 'settings', label: '设置' }]
 const { snapshot, activeNav, loading, error, toast, busyActionIds, queueCount, load, selectNav, resolveAction, openPreferences, openCreateActivity, showToast } = useWorkbench()
 const isReady = computed(() => Boolean(snapshot.value))
 const currentUser = ref<User | null>(null)
@@ -38,16 +39,31 @@ async function loadCurrentUser() {
     }
   }
 }
-onMounted(() => { void loadCurrentUser(); void load() })
+const joinedId = ref<number | null>(null)
+function syncJoinedRoute() {
+  const match = window.location.hash.match(/^#\/joined(?:\/(\d+))?$/)
+  joinedId.value = match?.[1] ? Number(match[1]) : null
+  if (match) selectNav('joined')
+  else if (activeNav.value === 'joined') selectNav('home')
+}
+function navigate(key: WorkbenchNavItem['key']) {
+  if (key === 'joined') { window.location.hash = '#/joined'; return }
+  selectNav(key)
+  if (window.location.hash.startsWith('#/joined')) window.location.hash = '#/'
+}
+syncJoinedRoute()
+onMounted(() => { window.addEventListener('hashchange', syncJoinedRoute); void loadCurrentUser(); void load() })
+onBeforeUnmount(() => window.removeEventListener('hashchange', syncJoinedRoute))
 </script>
 
 <template>
   <div class="workbench-view" :class="{ 'workbench-view--friends': activeNav === 'friends' }">
-    <WorkbenchSidebar :items="navItems" :active-key="activeNav" @select="selectNav" />
+    <WorkbenchSidebar :items="navItems" :active-key="activeNav" @select="navigate" />
     <main class="workbench-main">
       <WorkbenchTopBar :active-key="activeNav" :user="userForTopBar" />
       <FriendsWorkspace v-if="activeNav === 'friends'" @toast="(message) => showToast(message)" />
-      <GroupsWorkspace v-if="activeNav === 'created'" @toast="(message) => showToast(message)" />
+      <GroupsWorkspace v-else-if="activeNav === 'created'" @toast="(message) => showToast(message)" />
+      <ParticipatingWorkspacePrototype v-else-if="activeNav === 'joined'" :selected-id="joinedId" />
       <template v-else-if="isReady && snapshot">
         <section class="workbench-intro"><div><h1>一起把下一段旅程定下来。</h1><p>先看共同进度，再处理真正需要你决定的事情。</p></div><button class="secondary-button" type="button" @click="openCreateActivity">＋ 发起活动</button></section>
         <section class="workbench-grid"><JourneyCard :journey="snapshot.journey" @continue="openPreferences" /><ActionQueue :actions="snapshot.actions" :queue-count="queueCount" :busy-ids="busyActionIds" @resolve="resolveAction" /></section>

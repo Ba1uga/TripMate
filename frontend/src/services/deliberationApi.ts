@@ -11,6 +11,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const deliberationApi = {
+  list(groupId: number) { return request<DeliberationDetail[]>(`/api/v1/groups/${groupId}/deliberations`) },
   get(groupId: number, id: number) { return request<DeliberationDetail>(`/api/v1/groups/${groupId}/deliberations/${id}`) },
   create(groupId: number, topic: string) { return request<DeliberationDetail>(`/api/v1/groups/${groupId}/deliberations`, { method: 'POST', body: JSON.stringify({ topic }) }) },
   state(groupId: number, id: number, status: DeliberationDetail['status']) { return request<DeliberationDetail>(`/api/v1/groups/${groupId}/deliberations/${id}/state`, { method: 'PATCH', body: JSON.stringify({ status }) }) },

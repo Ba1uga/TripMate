@@ -12,6 +12,10 @@ public final class GroupResponses {
                           String status, String role, int memberCount) {
     }
 
+    public record ParticipatingSummary(Long id, String name, String targetCity, LocalDate travelDate,
+                                       String status, int memberCount, String ownerName) {
+    }
+
     public record Member(Long userId, String username, String nickname, String avatarUrl,
                          String role, Instant joinedAt) {
     }
