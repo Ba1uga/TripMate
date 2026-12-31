@@ -57,6 +57,7 @@ const inviteOpen = ref(false)
 const planEditing = ref(false)
 const chatMessages = ref<string[]>([])
 const activeDeliberation = ref<{ deliberationId: number; sessionId: number } | null>(null)
+const mobilePanel = ref<'discussion' | 'deliberation'>('discussion')
 
 const visibleGroups = computed(() => {
   const filtered = filterGroups(groups.value, filter.value)
@@ -124,6 +125,7 @@ async function onCreate() {
 
 async function showDetail(groupId: number) {
   chatMessages.value = []
+  mobilePanel.value = 'discussion'
   await openDetail(groupId)
   view.value = 'detail'
 }
@@ -203,14 +205,19 @@ onMounted(() => { void refreshGroups() })
     </section>
 
     <section v-else-if="view === 'detail'" class="created-detail">
-      <section v-if="detailLoading" class="created-state"><span class="loading-orbit" />正在打开活动详情…</section>
-      <section v-else-if="detailError" class="created-state created-state--error"><strong>{{ detailError }}</strong><button class="created-button created-button--ghost" type="button" @click="backToList">返回我的活动</button></section>
+      <section v-if="detailLoading && !detail" class="created-state"><span class="loading-orbit" />正在打开活动详情…</section>
+      <section v-else-if="detailError && !detail" class="created-state created-state--error"><strong>{{ detailError }}</strong><button class="created-button created-button--ghost" type="button" @click="backToList">返回我的活动</button></section>
       <template v-else-if="detail">
+        <p v-if="detailError" class="created-inline-error" role="alert">{{ detailError }} <button type="button" @click="showDetail(detail.id)">重试</button></p>
         <DetailSummaryHeader :detail="detail" :is-owner="isOwner" @back="backToList" @invite="inviteOpen = true" @edit="beginEditPlan" />
-        <div class="created-detail__columns">
-          <GroupChatPanel :key="detail.id" :group-id="detail.id" :members="detail.members" @messages="chatMessages = $event" />
+        <div class="created-detail__mobile-tabs" role="tablist" aria-label="活动详情面板">
+          <button type="button" role="tab" :aria-selected="mobilePanel === 'discussion'" :class="{ 'is-on': mobilePanel === 'discussion' }" @click="mobilePanel = 'discussion'">讨论</button>
+          <button type="button" role="tab" :aria-selected="mobilePanel === 'deliberation'" :class="{ 'is-on': mobilePanel === 'deliberation' }" @click="mobilePanel = 'deliberation'">协商</button>
+        </div>
+        <div class="created-detail__columns" :class="`is-mobile-${mobilePanel}`">
+          <GroupChatPanel :key="detail.id" class="created-detail__discussion" :group-id="detail.id" :members="detail.members" @messages="chatMessages = $event" />
           <div class="created-detail__work">
-             <DeliberationIntentWorkcard :key="detail.id" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
+             <DeliberationIntentWorkcard :key="detail.id" class="created-detail__deliberation" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
              <DayPlanWorkspace :group-id="detail.id" :is-owner="isOwner" />
             <form v-if="isOwner && planEditing" class="plan-editor" @submit.prevent="savePlan">
               <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
@@ -420,7 +427,22 @@ onMounted(() => { void refreshGroups() })
 .drawer-enter-from .act-drawer, .drawer-leave-to .act-drawer { transform:translateX(100%); }
 
 .created-detail { margin-top:28px; }
-.created-detail__columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:start; margin-top:20px; }
+.created-detail__mobile-tabs { display:none; }
+.created-detail__columns { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:24px; align-items:start; margin-top:20px; }
+.created-inline-error { margin:12px 0 0; color:oklch(49% .12 28); font-size:11px; }
+.created-inline-error button { margin-left:8px; border:1px solid var(--created-line); border-radius:4px; padding:4px 8px; background:transparent; cursor:pointer; }
+@media (min-width:1200px) { .created-detail__columns { grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); } }
+@media (min-width:681px) and (max-width:1199px) { .created-detail__columns { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:680px) {
+  .created-detail__mobile-tabs { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:16px; }
+  .created-detail__mobile-tabs button { min-height:38px; border:1px solid var(--created-line); border-radius:6px; background:transparent; color:var(--created-muted); font-size:12px; }
+  .created-detail__mobile-tabs button.is-on { border-color:var(--created-orange); background:var(--created-orange-soft); color:var(--created-orange-dark); font-weight:650; }
+  .created-detail__columns { display:block; margin-top:12px; }
+  .created-detail__columns.is-mobile-discussion .created-detail__work { display:none; }
+  .created-detail__columns.is-mobile-deliberation .created-detail__discussion { display:none; }
+  .created-detail__columns.is-mobile-discussion .created-detail__discussion,
+  .created-detail__columns.is-mobile-deliberation .created-detail__work { display:block; }
+}
 .created-detail__work { display:flex; flex-direction:column; gap:24px; }
 .demand-panel { margin-top:28px; border-top:1px solid var(--created-line); padding-top:18px; }
 .demand-panel__head { display:flex; align-items:center; justify-content:space-between; }
@@ -453,7 +475,7 @@ onMounted(() => { void refreshGroups() })
 .created-member span { color:var(--created-muted); font-size:10px; }
 .created-member b { color:var(--created-green); font-size:10px; }
 
-@media (max-width:900px) { .created-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } .created-detail__columns { grid-template-columns:1fr; } }
+@media (max-width:900px) { .created-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 @media (max-width:850px) { .created-empty--route { grid-template-columns:.85fr 1fr; gap:22px; padding-left:0; padding-right:0; } .created-route-art { height:210px; } }
 @media (max-width:620px) { .created-page-head { align-items:flex-start; padding-bottom:17px; } .created-page-head h1 { font-size:22px; } .created-page-head p { font-size:11px; } .created-empty--route { display:flex; flex-direction:column; align-items:stretch; gap:0; min-height:0; padding:28px 3px 24px; } .created-route-art { height:175px; align-self:center; } .created-route-art__stamp { right:9%; } .created-copy { max-width:none; } .created-copy h2 { font-size:24px; } .created-copy .created-button { margin-top:18px; } .created-foot { margin-top:20px; } .created-grid { grid-template-columns:1fr; } .created-toolbar { align-items:flex-start; flex-direction:column; gap:10px; } .created-detail__facts, .created-detail__steps { grid-template-columns:1fr; gap:3px; } .created-detail__steps > div { padding:10px 0; } }
 @media (prefers-reduced-motion: reduce) { .created-button, .act-card { transition:none; } }
