@@ -57,3 +57,13 @@ export interface CreateGroupInput {
   targetCity?: string | null
   travelDate?: string | null
 }
+
+export interface GroupInvitation {
+  id: number
+  groupId: number
+  inviterId: number
+  inviteeId: number
+  status: string
+  createdAt: string
+  respondedAt: string | null
+}

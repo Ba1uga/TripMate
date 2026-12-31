@@ -1,5 +1,5 @@
 import type { ApiEnvelope } from '../types/auth'
-import type { CreateGroupInput, GroupDemand, GroupDemandInput, GroupDetail, GroupSummary } from '../types/group'
+import type { CreateGroupInput, GroupDemand, GroupDemandInput, GroupDetail, GroupInvitation, GroupSummary } from '../types/group'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = localStorage.getItem('tripmate_token') || sessionStorage.getItem('tripmate_token')
@@ -32,5 +32,8 @@ export const groupApi = {
   },
   updateDemand(groupId: number, input: GroupDemandInput) {
     return request<GroupDemand>(`/api/v1/groups/${groupId}/demand`, { method: 'PUT', body: JSON.stringify(input) })
+  },
+  inviteMember(groupId: number, userId: number) {
+    return request<GroupInvitation>(`/api/v1/groups/${groupId}/invitations`, { method: 'POST', body: JSON.stringify({ userId }) })
   },
 }
