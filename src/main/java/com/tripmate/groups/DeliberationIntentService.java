@@ -31,9 +31,10 @@ public class DeliberationIntentService {
         } catch (RuntimeException ex) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_INTENT_UNAVAILABLE", "AI 意图服务暂时不可用");
         }
-        Long intentId = jdbc.queryForObject("INSERT INTO deliberation_intents(group_id,requester_id,title,summary,options) VALUES (?,?,?,?,?::jsonb) RETURNING id",
-                Long.class, groupId, userId, suggestion.title(), suggestion.summary(), toJson(suggestion.options()));
-        return new DeliberationIntentResponses.Suggestion(intentId, suggestion.title(), suggestion.summary(), suggestion.options(), "PENDING", Instant.now());
+        Long intentId = jdbc.queryForObject("INSERT INTO deliberation_intents(group_id,requester_id,title,summary,options,topic_type) VALUES (?,?,?,?,?::jsonb,?) RETURNING id",
+                Long.class, groupId, userId, suggestion.title(), suggestion.summary(), toJson(suggestion.options()), suggestion.topicType());
+        return new DeliberationIntentResponses.Suggestion(intentId, suggestion.title(), suggestion.summary(), suggestion.options(),
+                "PENDING", Instant.now(), suggestion.topicType());
     }
 
     @Transactional
@@ -47,7 +48,8 @@ public class DeliberationIntentService {
             throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
         }
         if (pendingId == null) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
-        var detail = deliberations.create(userId, groupId, new DeliberationRequests.Create(request.topic()));
+        String topicType = jdbc.queryForObject("SELECT COALESCE(topic_type,'GENERAL') FROM deliberation_intents WHERE id=?", String.class, request.intentId());
+        var detail = deliberations.create(userId, groupId, new DeliberationRequests.Create(request.topic(), topicType));
         Long sessionId = jdbc.queryForObject("SELECT id FROM deliberation_sessions WHERE deliberation_id=? ORDER BY id DESC LIMIT 1", Long.class, detail.id());
         int updated = jdbc.update("UPDATE deliberation_intents SET status='CONFIRMED', deliberation_id=? WHERE id=? AND status='PENDING'", detail.id(), request.intentId());
         if (updated != 1) throw new ApiException(HttpStatus.CONFLICT, "INTENT_NOT_PENDING", "意图已确认或不存在");
