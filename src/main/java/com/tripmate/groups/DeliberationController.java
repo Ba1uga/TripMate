@@ -64,7 +64,7 @@ public class DeliberationController {
     @PostMapping("/{id}/topics")
     public ApiResponse<DeliberationResponses.Item> topic(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable Long groupId, @PathVariable Long id, @Valid @RequestBody DeliberationRequests.Topic request) {
-        return ApiResponse.ok(service.addTopic(userId(authorization), groupId, id, request.name()));
+        return ApiResponse.ok(service.addTopic(userId(authorization), groupId, id, request.name(), request.topicType()));
     }
 
     @PatchMapping("/{id}/session/state")
@@ -85,6 +85,12 @@ public class DeliberationController {
             @PathVariable Long groupId, @PathVariable Long id, @PathVariable Long topicId,
             @Valid @RequestBody DeliberationRequests.Version request) {
         return ApiResponse.ok(service.addVersion(userId(authorization), groupId, id, topicId, request.content()));
+    }
+
+    @PostMapping("/{id}/topics/{topicId}/versions/{versionId}/confirm")
+    public ApiResponse<DeliberationResponses.Status> confirmVersion(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long groupId, @PathVariable Long id, @PathVariable Long topicId, @PathVariable Long versionId) {
+        return ApiResponse.ok(service.confirmVersion(userId(authorization), groupId, id, topicId, versionId));
     }
 
     @PostMapping("/{id}/topics/{topicId}/votes/{versionId}")
