@@ -28,7 +28,7 @@ const props = withDefaults(defineProps<{
   vote: () => ({ votes: [], totalMembers: 1 }),
 })
 
-const emit = defineEmits<{ confirm: []; retry: [] }>()
+const emit = defineEmits<{ confirm: []; generate: []; retry: []; vote: [choice: 'FOR' | 'AGAINST'] }>()
 const activeTopic = ref<DayTopicType>('PLACE')
 // 每个话题独立保存草稿与候选选择，切换标签不会丢失状态。
 const topicDrafts = reactive<Record<DayTopicType, string>>({ PLACE: '', DINING: '', ACTIVITY: '' })
@@ -106,6 +106,7 @@ function confirmPlan() {
     <template v-else>
       <section class="day-plan-overview" aria-label="当天总览">
         <div class="day-plan-section-heading"><h4>当天总览</h4><span>{{ overview?.items.length || 0 }} 项安排</span></div>
+        <button v-if="!overview" type="button" class="day-plan-vote__confirm" @click="emit('generate')">生成当天总览</button>
         <ul v-if="overview?.items.length" class="day-plan-items">
           <li v-for="item in overview.items" :key="item.id">
             <strong>{{ item.title }}</strong>
@@ -128,6 +129,10 @@ function confirmPlan() {
         <div class="day-plan-section-heading"><h4>全员投票</h4><span class="day-plan-vote__status" :class="`is-${voteStatus.toLowerCase()}`">{{ voteLabel }}</span></div>
         <p>已投 {{ progress.voted }} / {{ progress.total }} 人</p>
         <div class="day-plan-vote__bar" role="progressbar" :aria-valuenow="progress.voted" :aria-valuemin="0" :aria-valuemax="progress.total"><i :style="{ width: `${progress.total ? Math.min(100, progress.voted / progress.total * 100) : 0}%` }" /></div>
+        <div v-if="voteStatus !== 'CONFIRMED'" class="day-plan-vote__actions" aria-label="投票选择">
+          <button type="button" @click="emit('vote', 'FOR')">赞成当天计划</button>
+          <button type="button" @click="emit('vote', 'AGAINST')">需要重新讨论</button>
+        </div>
         <p v-if="blockReason" class="day-plan-vote__notice">{{ blockReason }}</p>
         <button v-if="isOwner" type="button" class="day-plan-vote__confirm" :disabled="!canPublish" :title="blockReason || '发布当天计划'" @click="confirmPlan">确认并发布当天计划</button>
         <p v-if="voteStatus === 'CONFIRMED'" class="day-plan-vote__confirmed" role="status">当天计划已确认</p>
@@ -166,6 +171,8 @@ function confirmPlan() {
 .day-plan-vote__bar { height:5px; overflow:hidden; border-radius:3px; background:var(--created-line); }
 .day-plan-vote__bar i { display:block; height:100%; border-radius:inherit; background:var(--created-green); }
 .day-plan-vote__notice { color:var(--created-orange-dark) !important; }
+.day-plan-vote__actions { display:flex; gap:8px; margin-top:10px; }
+.day-plan-vote__actions button { min-height:32px; border:1px solid var(--created-line); border-radius:4px; padding:0 10px; background:transparent; font-size:11px; cursor:pointer; }
 .day-plan-vote__confirm { min-height:34px; border:1px solid var(--created-orange); border-radius:4px; padding:0 12px; background:var(--created-orange); color:white; font-size:11px; cursor:pointer; }
 .day-plan-vote__confirm:disabled { opacity:.5; cursor:not-allowed; }
 .day-plan-vote__confirmed { color:var(--created-green) !important; font-weight:700; }
