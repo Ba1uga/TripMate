@@ -125,7 +125,7 @@ function confirmPlan() {
         <p v-else class="day-plan-clear">时间、预算和路线均可行。</p>
       </section>
 
-      <section class="day-plan-vote" aria-label="全员投票">
+      <section v-if="overview" class="day-plan-vote" aria-label="全员投票">
         <div class="day-plan-section-heading"><h4>全员投票</h4><span class="day-plan-vote__status" :class="`is-${voteStatus.toLowerCase()}`">{{ voteLabel }}</span></div>
         <p>已投 {{ progress.voted }} / {{ progress.total }} 人</p>
         <div class="day-plan-vote__bar" role="progressbar" :aria-valuenow="progress.voted" :aria-valuemin="0" :aria-valuemax="progress.total"><i :style="{ width: `${progress.total ? Math.min(100, progress.voted / progress.total * 100) : 0}%` }" /></div>
