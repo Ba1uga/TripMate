@@ -5,6 +5,7 @@ import DetailSummaryHeader from './DetailSummaryHeader.vue'
 import FriendInviteDrawer from './FriendInviteDrawer.vue'
 import GroupChatPanel from './GroupChatPanel.vue'
 import DeliberationIntentWorkcard from './DeliberationIntentWorkcard.vue'
+import DayPlanWorkspace from './DayPlanWorkspace.vue'
 import type { GroupDemandInput, GroupSummary } from '../../types/group'
 import {
   deriveStage,
@@ -208,8 +209,9 @@ onMounted(() => { void refreshGroups() })
         <DetailSummaryHeader :detail="detail" :is-owner="isOwner" @back="backToList" @invite="inviteOpen = true" @edit="beginEditPlan" />
         <div class="created-detail__columns">
           <GroupChatPanel :key="detail.id" :group-id="detail.id" :members="detail.members" @messages="chatMessages = $event" />
-         <div class="created-detail__work">
-            <DeliberationIntentWorkcard :key="detail.id" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
+          <div class="created-detail__work">
+             <DeliberationIntentWorkcard :key="detail.id" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
+             <DayPlanWorkspace :group-id="detail.id" :is-owner="isOwner" />
             <form v-if="isOwner && planEditing" class="plan-editor" @submit.prevent="savePlan">
               <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
               <label>出行日期 <input v-model="travelDate" type="date"></label>
