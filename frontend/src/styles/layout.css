@@ -77,30 +77,17 @@
   font-size: 16px;
 }
 
-.art-caption {
-  position: absolute;
-  left: 42px;
-  bottom: 34px;
-  z-index: 2;
-  color: #426355;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.art-caption small {
-  display: block;
-  margin-top: 8px;
-  color: #73887e;
-  font-weight: 450;
-  font-size: 12px;
-}
-
 .scene {
   position: absolute;
-  inset: 78px 4px 68px 0;
-  width: calc(100% - 4px);
-  height: calc(100% - 146px);
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+  max-height: calc(100% - 72px);
   z-index: 1;
+  object-fit: contain;
+  object-position: center bottom;
+  display: block;
 }
 
 .form-side {

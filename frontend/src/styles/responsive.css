@@ -13,22 +13,12 @@
     border-left-width: 12px;
   }
   .scene {
-    inset: 45px 0 42px;
-    height: calc(100% - 87px);
+    max-height: calc(100% - 42px);
   }
   .art-title {
     left: 25px;
     top: 18px;
     font-size: 15px;
-  }
-  .art-caption {
-    left: 25px;
-    bottom: 15px;
-    font-size: 12px;
-  }
-  .art-caption small {
-    font-size: 10px;
-    margin-top: 3px;
   }
   .form-side {
     padding: 36px 32px 42px;
@@ -60,8 +50,7 @@
     min-height: 244px;
   }
   .scene {
-    inset: 35px 0 28px;
-    height: calc(100% - 63px);
+    max-height: calc(100% - 28px);
   }
   .form-side {
     padding: 30px 22px 32px;
