@@ -76,4 +76,29 @@ class DemandPreferenceControllerTest {
                 .andExpect(jsonPath("$.data.cannotEat[0]").value("peanut"))
                 .andExpect(jsonPath("$.data.otherUserBudget").doesNotExist());
     }
+
+    @Test
+    void preferenceSummaryEndpointReturnsOnlyAggregateProgressAndConflictCategories() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(preferences.getActivitySummary(7L, 11L)).thenReturn(
+                new PreferenceResponses.ActivitySummary(11L, 3, 2, 1, List.of("INDOOR_OUTDOOR"),
+                        List.of(new PreferenceResponses.MemberDetail(7L, "小明", List.of(), "INDOOR", List.of(),
+                                List.of("EVENING"), List.of(), List.of("EVENING"), List.of("NOODLES")))));
+
+        mvc.perform(get("/api/v1/groups/11/preferences/summary").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.memberCount").value(3))
+                .andExpect(jsonPath("$.data.submittedCount").value(2))
+                .andExpect(jsonPath("$.data.conflictCategories[0]").value("INDOOR_OUTDOOR"))
+                .andExpect(jsonPath("$.data.sensitiveConstraintMemberCount").value(1))
+                .andExpect(jsonPath("$.data.members[0].nickname").value("小明"))
+                .andExpect(jsonPath("$.data.members[0].indoorOutdoor").value("INDOOR"))
+                .andExpect(jsonPath("$.data.members[0].preferredTimeSlots[0]").value("EVENING"))
+                .andExpect(jsonPath("$.data.members[0].cuisinePreferences[0]").value("NOODLES"))
+                .andExpect(jsonPath("$.data.members[0].budgetMax").doesNotExist())
+                .andExpect(jsonPath("$.data.members[0].cannotEat").doesNotExist())
+                .andExpect(jsonPath("$.data.members[0].dislikedFoods").doesNotExist())
+                .andExpect(jsonPath("$.data.members[0].consumptionPreference").doesNotExist())
+                .andExpect(jsonPath("$.data.userId").doesNotExist())
+                .andExpect(jsonPath("$.data.cannotEat").doesNotExist());
+    }
 }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { displayCity, displayDate, displayRole, useGroups } from '../../composables/useGroups'
-import DetailSummaryHeader from './DetailSummaryHeader.vue'
-import FriendInviteDrawer from './FriendInviteDrawer.vue'
 import GroupChatPanel from './GroupChatPanel.vue'
 import DeliberationIntentWorkcard from './DeliberationIntentWorkcard.vue'
 import DayPlanWorkspace from './DayPlanWorkspace.vue'
+import ActivityDetailWorkspace from './ActivityDetailWorkspace.vue'
+import DetailSummaryHeader from './DetailSummaryHeader.vue'
+import FriendInviteDrawer from './FriendInviteDrawer.vue'
+import PreferenceWorkspace from './PreferenceWorkspace.vue'
 import type { GroupDemandInput, GroupSummary } from '../../types/group'
 import {
   deriveStage,
@@ -22,7 +24,7 @@ import {
   type StageFilter,
 } from '../../domain/activityStage'
 
-const props = defineProps<{ currentUserId: number | null }>()
+const props = defineProps<{ currentUserId: number | null; selectedId?: number | null }>()
 const emit = defineEmits<{ toast: [message: string] }>()
 
 const {
@@ -52,9 +54,9 @@ const {
 
 const view = ref<'list' | 'detail'>('list')
 const drawerOpen = ref(false)
+const inviteOpen = ref(false)
 const filter = ref<StageFilter>('all')
 const sort = ref<ActivitySort>('recent')
-const inviteOpen = ref(false)
 const planEditing = ref(false)
 const chatMessages = ref<string[]>([])
 const activeDeliberation = ref<{ deliberationId: number; sessionId: number } | null>(null)
@@ -118,13 +120,16 @@ function closeDrawer() {
 async function onCreate() {
   const created = await create()
   if (!created) return
-  drawerOpen.value = false
   emit('toast', '活动已发起')
-  await openDetail(created.id)
-  view.value = 'detail'
+  drawerOpen.value = false
+  window.location.hash = `#/created/${created.id}`
 }
 
 async function showDetail(groupId: number) {
+  if (props.selectedId !== groupId) {
+    window.location.hash = `#/created/${groupId}`
+    return
+  }
   chatMessages.value = []
   mobilePanel.value = 'discussion'
   await openDetail(groupId)
@@ -171,16 +176,27 @@ async function savePlan() {
 }
 
 function backToList() {
-  closeDetail()
-  inviteOpen.value = false
-  planEditing.value = false
-  view.value = 'list'
+  window.location.hash = '#/created'
 }
 
 function onDeliberationStarted(result: { deliberationId: number; sessionId: number }) {
   activeDeliberation.value = result
   emit('toast', '已进入共享协商会话')
 }
+
+watch(() => props.selectedId, async (id) => {
+  planEditing.value = false
+  demandForm.value = null
+  chatMessages.value = []
+  mobilePanel.value = 'discussion'
+  if (id === null || id === undefined) {
+    closeDetail()
+    view.value = 'list'
+    return
+  }
+  view.value = 'detail'
+  await openDetail(id)
+}, { immediate: true })
 
 onMounted(() => { void refreshGroups() })
 </script>
@@ -205,7 +221,23 @@ onMounted(() => { void refreshGroups() })
       <button class="created-button created-button--ghost" type="button" @click="refreshGroups">重新加载</button>
     </section>
 
-    <section v-else-if="view === 'detail'" class="created-detail">
+    <ActivityDetailWorkspace v-else-if="view === 'detail' && detail" :detail="detail" :current-user-id="props.currentUserId" :can-manage="isOwner" @back="backToList" @edit="beginEditPlan" @toast="emit('toast', $event)">
+      <template #discussion><GroupChatPanel :key="detail.id" :group-id="detail.id" :members="detail.members" :current-user-id="props.currentUserId" :status="detail.status" @messages="chatMessages = $event" /></template>
+      <template #deliberation><DeliberationIntentWorkcard :key="detail.id" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" /></template>
+      <template #plan>
+        <DayPlanWorkspace :group-id="detail.id" :is-owner="isOwner" />
+        <form v-if="isOwner && planEditing" class="plan-editor" @submit.prevent="savePlan">
+          <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label><label>出行日期 <input v-model="travelDate" type="date"></label>
+          <button type="submit">保存城市与日期</button><button type="button" @click="planEditing = false">取消</button>
+        </form>
+      </template>
+      <template #demand>
+        <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>经度<input v-model.number="demandForm.origin.longitude" type="number" step="any" min="-180" max="180" required></label><label>纬度<input v-model.number="demandForm.origin.latitude" type="number" step="any" min="-90" max="90" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><label>活动区域（逗号分隔）<input v-model="demandAreasText"></label><label>参与成员 ID（逗号分隔）<input v-model="demandParticipantsText"></label><label class="demand-form__wide">可用时间段（JSON 数组）<textarea v-model="demandTimeSlotsText" rows="4" required></textarea></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}（{{ demand.origin.longitude }}, {{ demand.origin.latitude }}）</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>活动区域</dt><dd>{{ demand.activityAreas.join('、') || '未指定' }}</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} – {{ demand.budgetMax ?? '不限' }}</dd></div><div><dt>参与成员</dt><dd>{{ demand.participantIds.join('、') || '全部成员' }}</dd></div></dl></section>
+      </template>
+    </ActivityDetailWorkspace>
+    <!-- Replaced by the shared ActivityDetailWorkspace above. -->
+    <!--
+    <section v-else-if="view === 'detail' && !detail" class="created-detail">
       <section v-if="detailLoading && !detail" class="created-state"><span class="loading-orbit" />正在打开活动详情…</section>
       <section v-else-if="detailError && !detail" class="created-state created-state--error"><strong>{{ detailError }}</strong><button class="created-button created-button--ghost" type="button" @click="backToList">返回我的活动</button></section>
       <template v-else-if="detail">
@@ -217,8 +249,9 @@ onMounted(() => { void refreshGroups() })
         </div>
         <div class="created-detail__columns" :class="`is-mobile-${mobilePanel}`">
           <GroupChatPanel :key="detail.id" class="created-detail__discussion" :group-id="detail.id" :members="detail.members" :current-user-id="props.currentUserId" :status="detail.status" @messages="chatMessages = $event" />
-          <div class="created-detail__work">
-             <DeliberationIntentWorkcard :key="detail.id" class="created-detail__deliberation" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
+           <div class="created-detail__work">
+              <PreferenceWorkspace :group-id="detail.id" :members="detail.members" :status="detail.status" :current-user-id="props.currentUserId" />
+              <DeliberationIntentWorkcard :key="detail.id" class="created-detail__deliberation" :group-id="detail.id" :messages="chatMessages" :readiness="readinessText(detail)" @started="onDeliberationStarted" />
              <DayPlanWorkspace :group-id="detail.id" :is-owner="isOwner" />
             <form v-if="isOwner && planEditing" class="plan-editor" @submit.prevent="savePlan">
               <label>目的地 <input v-model="targetCity" placeholder="例如：厦门" maxlength="100"></label>
@@ -233,6 +266,7 @@ onMounted(() => { void refreshGroups() })
         <FriendInviteDrawer :group-id="detail.id" :members="detail.members" :open="inviteOpen" @close="inviteOpen = false" @toast="(message) => emit('toast', message)" />
       </template>
     </section>
+    -->
 
     <section v-else class="created-list">
       <div class="created-toolbar">

@@ -42,6 +42,11 @@ public class DemandPreferenceController {
         return ApiResponse.ok(preferences.get(sessions.requireUserId(token(authorization)), groupId));
     }
 
+    @GetMapping("/preferences/summary")
+    public ApiResponse<PreferenceResponses.ActivitySummary> getPreferenceSummary(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId) {
+        return ApiResponse.ok(preferences.getActivitySummary(sessions.requireUserId(token(authorization)), groupId));
+    }
+
     @PutMapping("/preferences/me")
     public ApiResponse<PreferenceResponses.Detail> putPreference(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization, @PathVariable Long groupId, @Valid @RequestBody PreferenceRequests.Update request) {
         return ApiResponse.ok(preferences.put(sessions.requireUserId(token(authorization)), groupId, request));

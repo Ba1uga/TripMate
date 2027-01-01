@@ -4,7 +4,7 @@ import { displayCity, displayDate } from '../../composables/useGroups'
 import { DEFAULT_AVATAR_LIMIT, memberAvatars } from '../../domain/memberAvatars'
 import type { GroupDetail, GroupMember } from '../../types/group'
 
-const props = defineProps<{ detail: GroupDetail; isOwner: boolean }>()
+const props = withDefaults(defineProps<{ detail: GroupDetail; isOwner: boolean; backLabel?: string }>(), { backLabel: '返回我的活动' })
 const emit = defineEmits<{ back: []; invite: []; edit: [] }>()
 
 const avatars = computed(() => memberAvatars(props.detail.members, DEFAULT_AVATAR_LIMIT))
@@ -17,7 +17,7 @@ function initial(member: GroupMember): string {
 
 <template>
   <div class="summary">
-    <button class="summary__back" type="button" @click="emit('back')">← 返回我的活动</button>
+    <button class="summary__back" type="button" @click="emit('back')">← {{ props.backLabel }}</button>
     <div class="summary__head">
       <div class="summary__main">
         <div class="summary__eyebrow">YOUR NEXT JOURNEY</div>

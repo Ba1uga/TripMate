@@ -40,20 +40,25 @@ async function loadCurrentUser() {
   }
 }
 const joinedId = ref<number | null>(null)
-function syncJoinedRoute() {
-  const match = window.location.hash.match(/^#\/joined(?:\/(\d+))?$/)
-  joinedId.value = match?.[1] ? Number(match[1]) : null
-  if (match) selectNav('joined')
-  else if (activeNav.value === 'joined') selectNav('home')
+const createdId = ref<number | null>(null)
+function syncWorkspaceRoute() {
+  const joined = window.location.hash.match(/^#\/joined(?:\/(\d+))?$/)
+  const created = window.location.hash.match(/^#\/created(?:\/(\d+))?$/)
+  joinedId.value = joined?.[1] ? Number(joined[1]) : null
+  createdId.value = created?.[1] ? Number(created[1]) : null
+  if (joined) selectNav('joined')
+  else if (created) selectNav('created')
+  else if (activeNav.value === 'joined' || activeNav.value === 'created') selectNav('home')
 }
 function navigate(key: WorkbenchNavItem['key']) {
   if (key === 'joined') { window.location.hash = '#/joined'; return }
+  if (key === 'created') { window.location.hash = '#/created'; return }
   selectNav(key)
-  if (window.location.hash.startsWith('#/joined')) window.location.hash = '#/'
+  if (/^#\/(joined|created)(\/\d+)?$/.test(window.location.hash)) window.location.hash = '#/'
 }
-syncJoinedRoute()
-onMounted(() => { window.addEventListener('hashchange', syncJoinedRoute); void loadCurrentUser(); void load() })
-onBeforeUnmount(() => window.removeEventListener('hashchange', syncJoinedRoute))
+syncWorkspaceRoute()
+onMounted(() => { window.addEventListener('hashchange', syncWorkspaceRoute); void loadCurrentUser(); void load() })
+onBeforeUnmount(() => window.removeEventListener('hashchange', syncWorkspaceRoute))
 </script>
 
 <template>
@@ -62,7 +67,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', syncJoinedRoute))
     <main class="workbench-main">
       <WorkbenchTopBar :active-key="activeNav" :user="userForTopBar" />
       <FriendsWorkspace v-if="activeNav === 'friends'" @toast="(message) => showToast(message)" />
-       <GroupsWorkspace v-else-if="activeNav === 'created'" :current-user-id="currentUser?.id ?? null" @toast="(message) => showToast(message)" />
+       <GroupsWorkspace v-else-if="activeNav === 'created'" :selected-id="createdId" :current-user-id="currentUser?.id ?? null" @toast="(message) => showToast(message)" />
        <ParticipatingWorkspacePrototype v-else-if="activeNav === 'joined'" :selected-id="joinedId" :current-user-id="currentUser?.id ?? null" />
       <template v-else-if="isReady && snapshot">
         <section class="workbench-intro"><div><h1>一起把下一段旅程定下来。</h1><p>先看共同进度，再处理真正需要你决定的事情。</p></div><button class="secondary-button" type="button" @click="openCreateActivity">＋ 发起活动</button></section>
