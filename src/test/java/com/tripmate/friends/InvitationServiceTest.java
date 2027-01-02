@@ -137,4 +137,48 @@ class InvitationServiceTest {
         assertEquals("ACCEPTED", result.status());
         verify(jdbc, never()).update(anyString(), org.mockito.ArgumentMatchers.<Object[]>any());
     }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void rejectingAlreadyRejectedInvitationReturnsStableResultWithoutWriting() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthService auth = mock(AuthService.class);
+        InvitationService service = new InvitationService(jdbc, auth);
+        ResultSet row = invitationRow("REJECTED");
+        doAnswer(invocation -> List.of(((RowMapper<Object>) invocation.getArgument(1)).mapRow(row, 0)))
+                .when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
+
+        InvitationResponses.Invitation result = service.reject(9L, 23L);
+
+        assertEquals("REJECTED", result.status());
+        verify(jdbc, never()).update(anyString(), org.mockito.ArgumentMatchers.<Object[]>any());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void cancelingAlreadyCanceledInvitationReturnsStableResultWithoutWriting() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthService auth = mock(AuthService.class);
+        InvitationService service = new InvitationService(jdbc, auth);
+        ResultSet row = invitationRow("CANCELED");
+        doAnswer(invocation -> List.of(((RowMapper<Object>) invocation.getArgument(1)).mapRow(row, 0)))
+                .when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
+
+        InvitationResponses.Invitation result = service.cancel(7L, 23L);
+
+        assertEquals("CANCELED", result.status());
+        verify(jdbc, never()).update(anyString(), org.mockito.ArgumentMatchers.<Object[]>any());
+    }
+
+    private ResultSet invitationRow(String status) throws Exception {
+        ResultSet row = mock(ResultSet.class);
+        when(row.getLong("id")).thenReturn(23L);
+        when(row.getLong("group_id")).thenReturn(11L);
+        when(row.getLong("inviter_id")).thenReturn(7L);
+        when(row.getLong("invitee_id")).thenReturn(9L);
+        when(row.getString("status")).thenReturn(status);
+        when(row.getTimestamp("created_at")).thenReturn(Timestamp.from(Instant.parse("2026-12-26T06:00:00Z")));
+        when(row.getTimestamp("responded_at")).thenReturn(Timestamp.from(Instant.parse("2026-12-26T06:01:00Z")));
+        return row;
+    }
 }

@@ -71,6 +71,23 @@ class InvitationControllerTest {
                 .andExpect(jsonPath("$.message").value("INVITATION_UNAVAILABLE: 群邀请不存在、已处理或无权操作"));
     }
 
+    @Test
+    void exposesRejectAndCancelRoutes() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(invitations.reject(7L, 23L)).thenReturn(invitation("REJECTED"));
+        when(invitations.cancel(7L, 24L)).thenReturn(invitation("CANCELED"));
+
+        mvc.perform(post("/api/v1/group-invitations/23/reject").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REJECTED"));
+        mvc.perform(post("/api/v1/group-invitations/24/cancel").header("Authorization", "Bearer token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELED"));
+
+        verify(invitations).reject(7L, 23L);
+        verify(invitations).cancel(7L, 24L);
+    }
+
     private InvitationResponses.Invitation invitation(String status) {
         return new InvitationResponses.Invitation(23L, 11L, 7L, 9L, status,
                 Instant.parse("2026-12-26T06:00:00Z"),
