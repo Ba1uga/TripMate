@@ -5,6 +5,10 @@ import com.tripmate.common.ApiException;
 import java.util.Locale;
 import java.util.List;
 import java.util.Set;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,7 +48,7 @@ public class DeliberationService {
         auth.me(userId);
         requireReadableMember(userId, groupId);
         try {
-            return jdbc.queryForObject(
+            DeliberationResponses.Detail detail = jdbc.queryForObject(
                     "SELECT d.id,d.group_id,d.status,COALESCE(t.name,''),d.created_by,d.updated_at "
                             + "FROM deliberations d "
                             + "LEFT JOIN deliberation_sessions s ON s.deliberation_id=d.id "
@@ -54,6 +58,7 @@ public class DeliberationService {
                             rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
                             rs.getLong(5), rs.getTimestamp(6).toInstant()),
                     deliberationId, groupId);
+            return withSnapshot(detail);
         } catch (EmptyResultDataAccessException ex) {
             throw notFound("协商不存在");
         }
@@ -72,8 +77,35 @@ public class DeliberationService {
                 ) t ON TRUE
                 WHERE d.group_id=? ORDER BY d.updated_at DESC,d.id DESC
                 """, (rs, rowNum) -> new DeliberationResponses.Detail(
-                rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
-                rs.getLong(5), rs.getTimestamp(6).toInstant()), groupId);
+                 rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
+                 rs.getLong(5), rs.getTimestamp(6).toInstant()), groupId).stream()
+                .map(this::withSnapshot).toList();
+    }
+
+    private DeliberationResponses.Detail withSnapshot(DeliberationResponses.Detail detail) {
+        List<DeliberationResponses.TopicSnapshot> topics = jdbc.query("""
+                SELECT t.id,t.name,t.status,v.id,v.version_no
+                FROM deliberation_sessions s JOIN deliberation_topics t ON t.session_id=s.id
+                LEFT JOIN LATERAL (SELECT id,version_no FROM deliberation_topic_versions WHERE topic_id=t.id ORDER BY version_no DESC LIMIT 1) v ON TRUE
+                WHERE s.deliberation_id=? ORDER BY t.id
+                """, (rs, n) -> {
+            Long topicId = rs.getLong(1);
+            Long currentVersionId = rs.getObject(4, Long.class);
+            Integer currentVersionNo = rs.getObject(5, Integer.class);
+            Integer members = memberCount(detail.groupId());
+            List<DeliberationResponses.VersionSnapshot> versions = jdbc.query(
+                    "SELECT id,version_no,content::text,created_by,created_at,is_confirmed FROM deliberation_topic_versions WHERE topic_id=? ORDER BY version_no",
+                    (vr, vn) -> new DeliberationResponses.VersionSnapshot(vr.getLong(1), vr.getInt(2), vr.getString(3), vr.getLong(4),
+                            vr.getTimestamp(5).toInstant(), vr.getBoolean(6) ? "CONFIRMED" : "OPEN", jdbc.query(
+                            "SELECT id,voter_id,choice,created_at FROM deliberation_votes WHERE version_id=? ORDER BY id",
+                            (v, x) -> new DeliberationResponses.VoteSnapshot(v.getLong(1), v.getLong(2), v.getString(3), v.getTimestamp(4).toInstant()), vr.getLong(1)), members), topicId);
+            return new DeliberationResponses.TopicSnapshot(topicId, rs.getString(2), rs.getString(3), currentVersionNo, currentVersionId, versions, members);
+        }, detail.id());
+        return new DeliberationResponses.Detail(detail.id(), detail.groupId(), detail.status(), detail.topic(), detail.createdBy(), detail.updatedAt(), topics);
+    }
+
+    private Integer memberCount(Long groupId) {
+        return jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id=? AND left_at IS NULL", Integer.class, groupId);
     }
 
     @Transactional
@@ -109,10 +141,21 @@ public class DeliberationService {
     @Transactional
     public DeliberationResponses.Item addVersion(Long userId, Long groupId, Long deliberationId,
             Long topicId, String content) {
+        return addVersion(userId, groupId, deliberationId, topicId, content, null, null);
+    }
+
+    @Transactional
+    public DeliberationResponses.Item addVersion(Long userId, Long groupId, Long deliberationId,
+            Long topicId, String content, Integer expectedVersionNo, String idempotencyKey) {
         auth.me(userId);
         requireMember(userId, groupId);
         requireActiveGroup(groupId);
         requireTopicBelongsToDeliberation(groupId, deliberationId, topicId);
+        DeliberationResponses.Item replay = replayItem(groupId, userId, "VERSION", idempotencyKey);
+        if (replay != null) return replay;
+        ensureExpectedVersion(topicId, expectedVersionNo);
+        ensureTopicNotSkipped(topicId);
+        jdbc.update("UPDATE deliberation_vote_rounds SET status='FROZEN',frozen_at=COALESCE(frozen_at,CURRENT_TIMESTAMP) WHERE topic_id=? AND status='OPEN'", topicId);
         Integer nextVersion = jdbc.queryForObject(
                 "SELECT COALESCE(MAX(v.version_no),0)+1 FROM deliberation_topic_versions v WHERE v.topic_id=?",
                 Integer.class, topicId);
@@ -122,35 +165,55 @@ public class DeliberationService {
                 Long.class, topicId, nextVersion, content, userId);
         jdbc.update("UPDATE deliberation_topics SET status='OPEN' WHERE id=? AND status='RESOLVED'", topicId);
         audit(deliberationId, userId, "VERSION", versionId, "CREATED");
-        return jdbc.queryForObject(
+        DeliberationResponses.Item item = jdbc.queryForObject(
                 "SELECT id,version_no,content::text,created_by,created_at "
                         + "FROM deliberation_topic_versions WHERE id=?",
                 (rs, rowNum) -> new DeliberationResponses.Item(rs.getLong(1), rs.getInt(2), rs.getString(3),
                         rs.getLong(4), null, rs.getTimestamp(5).toInstant()), versionId);
+        rememberIdempotency(groupId, deliberationId, userId, "VERSION", idempotencyKey, content, versionId);
+        return item;
     }
 
     @Transactional
     public DeliberationResponses.Item vote(Long userId, Long groupId, Long deliberationId,
             Long topicId, Long versionId, String choice) {
+        return vote(userId, groupId, deliberationId, topicId, versionId, choice, null, null);
+    }
+
+    @Transactional
+    public DeliberationResponses.Item vote(Long userId, Long groupId, Long deliberationId,
+            Long topicId, Long versionId, String choice, Integer expectedVersionNo, String idempotencyKey) {
         auth.me(userId);
         requireMember(userId, groupId);
         requireActiveGroup(groupId);
         requireTopicAndVersionBelongToDeliberation(groupId, deliberationId, topicId, versionId);
+        ensureExpectedVersion(topicId, expectedVersionNo);
+        Integer latestVersionId = jdbc.queryForObject("SELECT id FROM deliberation_topic_versions WHERE topic_id=? ORDER BY version_no DESC LIMIT 1", Integer.class, topicId);
+        if (latestVersionId == null || !latestVersionId.equals(versionId.intValue())) throw new ApiException(HttpStatus.CONFLICT, "VERSION_NOT_LATEST", "只能对当前版本投票");
+        DeliberationResponses.Item replay = replayVote(groupId, userId, "VOTE", idempotencyKey);
+        if (replay != null) return replay;
+        ensureTopicNotSkipped(topicId);
         String normalizedChoice = normalize(choice);
         if (!VOTE_CHOICES.contains(normalizedChoice)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CHOICE", "投票选项无效");
         }
-        jdbc.update("INSERT INTO deliberation_votes(topic_id,version_id,voter_id,choice) VALUES (?,?,?,?) "
-                        + "ON CONFLICT(topic_id,voter_id) DO UPDATE SET version_id=EXCLUDED.version_id,choice=EXCLUDED.choice",
-                topicId, versionId, userId, normalizedChoice);
+        Long roundId = ensureRound(groupId, userId, topicId, versionId);
+        jdbc.update("INSERT INTO deliberation_votes(topic_id,version_id,voter_id,choice,round_id) VALUES (?,?,?,?,?) "
+                        + "ON CONFLICT(round_id,voter_id) DO UPDATE SET choice=EXCLUDED.choice",
+                topicId, versionId, userId, normalizedChoice, roundId);
         Long voteId = jdbc.queryForObject(
                 "SELECT id FROM deliberation_votes WHERE topic_id=? AND voter_id=?",
                 Long.class, topicId, userId);
         audit(deliberationId, userId, "VOTE", voteId, "CAST");
-        return jdbc.queryForObject(
+        DeliberationResponses.Item item = jdbc.queryForObject(
                 "SELECT id,voter_id,choice,created_at FROM deliberation_votes WHERE id=?",
                 (rs, rowNum) -> new DeliberationResponses.Item(rs.getLong(1), null, null,
                         rs.getLong(2), rs.getString(3), rs.getTimestamp(4).toInstant()), voteId);
+        rememberIdempotency(groupId, deliberationId, userId, "VOTE", idempotencyKey, topicId + ":" + versionId + ":" + normalizedChoice, voteId);
+        Integer expected = jdbc.queryForObject("SELECT count(*) FROM deliberation_round_members WHERE round_id=?", Integer.class, roundId);
+        Integer voted = jdbc.queryForObject("SELECT count(*) FROM deliberation_votes WHERE round_id=?", Integer.class, roundId);
+        if (expected != null && voted != null && expected.equals(voted)) jdbc.update("UPDATE deliberation_vote_rounds SET status='FROZEN',frozen_at=CURRENT_TIMESTAMP WHERE id=? AND status='OPEN'", roundId);
+        return item;
     }
 
     private void requireTopicBelongsToDeliberation(Long groupId, Long deliberationId, Long topicId) {
@@ -195,6 +258,17 @@ public class DeliberationService {
         Integer selected = jdbc.queryForObject("SELECT version_no FROM deliberation_topic_versions WHERE id=?", Integer.class, versionId);
         if (latest == null || !latest.equals(selected)) {
             throw new ApiException(HttpStatus.CONFLICT, "VERSION_NOT_LATEST", "只能确认最新版本");
+        }
+        Long roundId = jdbc.query("SELECT id FROM deliberation_vote_rounds WHERE topic_id=? AND version_id=?",
+                rs -> rs.next() ? rs.getLong(1) : null, topicId, versionId);
+        if (roundId != null) {
+            Integer expected = jdbc.queryForObject("SELECT count(*) FROM deliberation_round_members WHERE round_id=?", Integer.class, roundId);
+            Integer forVotes = jdbc.queryForObject("SELECT count(*) FROM deliberation_votes WHERE round_id=? AND choice='FOR'", Integer.class, roundId);
+            Integer against = jdbc.queryForObject("SELECT count(*) FROM deliberation_votes WHERE round_id=? AND choice='AGAINST'", Integer.class, roundId);
+            if (expected == null || forVotes == null || forVotes < expected || (against != null && against > 0)) {
+                throw new ApiException(HttpStatus.CONFLICT, "CONFIRMATION_PENDING", "必须等待全部成员 FOR 确认");
+            }
+            jdbc.update("UPDATE deliberation_vote_rounds SET status='CONFIRMED',frozen_at=COALESCE(frozen_at,CURRENT_TIMESTAMP) WHERE id=?", roundId);
         }
         jdbc.update("UPDATE deliberation_topic_versions SET is_confirmed=TRUE,confirmed_by=?,confirmed_at=CURRENT_TIMESTAMP WHERE id=?", userId, versionId);
         jdbc.update("UPDATE deliberation_topics SET status='RESOLVED' WHERE id=?", topicId);
@@ -253,6 +327,30 @@ public class DeliberationService {
         }
     }
 
+    private void ensureExpectedVersion(Long topicId, Integer expectedVersionNo) {
+        if (expectedVersionNo == null) return;
+        Integer latest = jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0) FROM deliberation_topic_versions WHERE topic_id=?", Integer.class, topicId);
+        if (!expectedVersionNo.equals(latest)) throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "版本已变化，请刷新后重试");
+    }
+
+    private void ensureTopicNotSkipped(Long topicId) {
+        String status = jdbc.queryForObject("SELECT status FROM deliberation_topics WHERE id=?", String.class, topicId);
+        if ("SKIPPED".equals(status)) throw new ApiException(HttpStatus.CONFLICT, "TOPIC_FROZEN", "话题已跳过");
+    }
+
+    private Long ensureRound(Long groupId, Long userId, Long topicId, Long versionId) {
+        Long roundId = jdbc.query("SELECT id FROM deliberation_vote_rounds WHERE topic_id=? AND version_id=?",
+                rs -> rs.next() ? rs.getLong(1) : null, topicId, versionId);
+        if (roundId != null) {
+            String status = jdbc.queryForObject("SELECT status FROM deliberation_vote_rounds WHERE id=?", String.class, roundId);
+            if (!"OPEN".equals(status)) throw new ApiException(HttpStatus.CONFLICT, "VOTING_FROZEN", "投票轮次已冻结");
+            return roundId;
+        }
+        roundId = jdbc.queryForObject("INSERT INTO deliberation_vote_rounds(topic_id,version_id,created_by) VALUES (?,?,?) RETURNING id", Long.class, topicId, versionId, userId);
+        jdbc.update("INSERT INTO deliberation_round_members(round_id,user_id) SELECT ?,user_id FROM group_members WHERE group_id=? AND left_at IS NULL", roundId, groupId);
+        return roundId;
+    }
+
     private void requireOwner(Long userId, Long groupId) {
         Integer count = jdbc.queryForObject(
                 "SELECT count(*) FROM group_members WHERE group_id=? AND user_id=? AND role='OWNER' AND left_at IS NULL",
@@ -287,6 +385,42 @@ public class DeliberationService {
     private void audit(Long deliberationId, Long actorId, String entityType, Long entityId, String action) {
         jdbc.update("INSERT INTO deliberation_audits(deliberation_id,actor_id,entity_type,entity_id,action) VALUES (?,?,?,?,?)",
                 deliberationId, actorId, entityType, entityId, action);
+    }
+
+    private void rememberIdempotency(Long groupId, Long deliberationId, Long actorId, String operation, String key, String payload, Long resultId) {
+        if (key == null || key.isBlank()) return;
+        String fingerprint = fingerprint(payload);
+        jdbc.update("INSERT INTO deliberation_idempotency(group_id,deliberation_id,actor_id,operation,idempotency_key,request_fingerprint,result_id) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                groupId, deliberationId, actorId, operation, key, fingerprint, resultId);
+        String stored = jdbc.queryForObject("SELECT request_fingerprint FROM deliberation_idempotency WHERE group_id=? AND actor_id=? AND operation=? AND idempotency_key=?",
+                String.class, groupId, actorId, operation, key);
+        if (!fingerprint.equals(stored)) throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "幂等键已用于不同请求");
+    }
+
+    private DeliberationResponses.Item replayItem(Long groupId, Long actorId, String operation, String key) {
+        if (key == null || key.isBlank()) return null;
+        Long resultId = jdbc.query("SELECT result_id FROM deliberation_idempotency WHERE group_id=? AND actor_id=? AND operation=? AND idempotency_key=?",
+                rs -> rs.next() ? rs.getLong(1) : null, groupId, actorId, operation, key);
+        if (resultId == null) return null;
+        return jdbc.queryForObject("SELECT id,version_no,content::text,created_by,created_at FROM deliberation_topic_versions WHERE id=?",
+                (rs, n) -> new DeliberationResponses.Item(rs.getLong(1), rs.getInt(2), rs.getString(3), rs.getLong(4), null, rs.getTimestamp(5).toInstant()), resultId);
+    }
+
+    private DeliberationResponses.Item replayVote(Long groupId, Long actorId, String operation, String key) {
+        if (key == null || key.isBlank()) return null;
+        Long resultId = jdbc.query("SELECT result_id FROM deliberation_idempotency WHERE group_id=? AND actor_id=? AND operation=? AND idempotency_key=?",
+                rs -> rs.next() ? rs.getLong(1) : null, groupId, actorId, operation, key);
+        if (resultId == null) return null;
+        return jdbc.queryForObject("SELECT id,voter_id,choice,created_at FROM deliberation_votes WHERE id=?",
+                (rs, n) -> new DeliberationResponses.Item(rs.getLong(1), null, null, rs.getLong(2), rs.getString(3), rs.getTimestamp(4).toInstant()), resultId);
+    }
+
+    private String fingerprint(String payload) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
     }
 
     private boolean isAllowedTransition(String current, String target) {

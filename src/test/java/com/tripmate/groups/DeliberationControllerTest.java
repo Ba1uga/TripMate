@@ -2,6 +2,7 @@ package com.tripmate.groups;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -95,6 +96,44 @@ class DeliberationControllerTest {
         mvc.perform(post("/api/v1/groups/11/deliberations").header("Authorization", "Bearer t")
                 .contentType("application/json").content("{\"topic\":\"\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test void createsVersionWithIdempotencyHeader() throws Exception {
+        when(sessions.requireUserId("t")).thenReturn(7L);
+        when(service.addVersion(7L, 11L, 3L, 5L, "{\"name\":\"西湖\"}", null, "version-retry-1"))
+                .thenReturn(new DeliberationResponses.Item(8L, 1, "{\"name\":\"西湖\"}", 7L, null,
+                        Instant.parse("2026-12-30T00:00:00Z")));
+        mvc.perform(post("/api/v1/groups/11/deliberations/3/topics/5/versions")
+                        .header("Authorization", "Bearer t").header("Idempotency-Key", "version-retry-1")
+                        .contentType("application/json")
+                        .content("{\"content\":\"{\\\"name\\\":\\\"西湖\\\"}\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(8))
+                .andExpect(jsonPath("$.data.versionNo").value(1));
+        verify(service).addVersion(7L, 11L, 3L, 5L, "{\"name\":\"西湖\"}", null, "version-retry-1");
+    }
+
+    @Test void castsVoteWithIdempotencyHeader() throws Exception {
+        when(sessions.requireUserId("t")).thenReturn(7L);
+        when(service.vote(7L, 11L, 3L, 5L, 8L, "FOR", null, "vote-retry-1"))
+                .thenReturn(new DeliberationResponses.Item(12L, null, null, 7L, "FOR",
+                        Instant.parse("2026-12-30T00:00:00Z")));
+        mvc.perform(post("/api/v1/groups/11/deliberations/3/topics/5/votes/8")
+                        .header("Authorization", "Bearer t").header("Idempotency-Key", "vote-retry-1")
+                        .contentType("application/json").content("{\"choice\":\"FOR\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(12))
+                .andExpect(jsonPath("$.data.choice").value("FOR"));
+        verify(service).vote(7L, 11L, 3L, 5L, 8L, "FOR", null, "vote-retry-1");
+    }
+
+    @Test void confirmsVersionWithIdempotencyHeader() throws Exception {
+        when(sessions.requireUserId("t")).thenReturn(7L);
+        when(service.confirmVersion(7L, 11L, 3L, 5L, 8L))
+                .thenReturn(new DeliberationResponses.Status(5L, "RESOLVED", Instant.parse("2026-12-30T00:00:00Z")));
+        mvc.perform(post("/api/v1/groups/11/deliberations/3/topics/5/versions/8/confirm")
+                        .header("Authorization", "Bearer t").header("Idempotency-Key", "confirm-retry-1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(5))
+                .andExpect(jsonPath("$.data.status").value("RESOLVED"));
+        verify(service).confirmVersion(7L, 11L, 3L, 5L, 8L);
     }
 
     private DeliberationResponses.Detail detail(String state) {
