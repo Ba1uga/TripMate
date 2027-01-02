@@ -5,6 +5,7 @@ import ActivityFeed from './ActivityFeed.vue'
 import FriendsWorkspace from './FriendsWorkspace.vue'
 import GroupsWorkspace from './GroupsWorkspace.vue'
 import ParticipatingWorkspacePrototype from './ParticipatingWorkspacePrototype.vue'
+import FriendRequestInbox from './FriendRequestInbox.vue'
 import JourneyCard from './JourneyCard.vue'
 import MemberPanel from './MemberPanel.vue'
 import ToastRegion from './ToastRegion.vue'
@@ -44,15 +45,18 @@ const createdId = ref<number | null>(null)
 function syncWorkspaceRoute() {
   const joined = window.location.hash.match(/^#\/joined(?:\/(\d+))?$/)
   const created = window.location.hash.match(/^#\/created(?:\/(\d+))?$/)
+  const messages = window.location.hash === '#/messages'
   joinedId.value = joined?.[1] ? Number(joined[1]) : null
   createdId.value = created?.[1] ? Number(created[1]) : null
   if (joined) selectNav('joined')
   else if (created) selectNav('created')
-  else if (activeNav.value === 'joined' || activeNav.value === 'created') selectNav('home')
+  else if (messages) selectNav('messages')
+  else if (activeNav.value === 'joined' || activeNav.value === 'created' || activeNav.value === 'messages') selectNav('home')
 }
 function navigate(key: WorkbenchNavItem['key']) {
   if (key === 'joined') { window.location.hash = '#/joined'; return }
   if (key === 'created') { window.location.hash = '#/created'; return }
+  if (key === 'messages') { window.location.hash = '#/messages'; return }
   selectNav(key)
   if (/^#\/(joined|created)(\/\d+)?$/.test(window.location.hash)) window.location.hash = '#/'
 }
@@ -66,7 +70,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', syncWorkspaceRout
     <WorkbenchSidebar :items="navItems" :active-key="activeNav" @select="navigate" />
     <main class="workbench-main">
       <WorkbenchTopBar :active-key="activeNav" :user="userForTopBar" />
-      <FriendsWorkspace v-if="activeNav === 'friends'" @toast="(message) => showToast(message)" />
+      <FriendRequestInbox v-if="activeNav === 'messages'" />
+      <FriendsWorkspace v-else-if="activeNav === 'friends'" @toast="(message) => showToast(message)" />
        <GroupsWorkspace v-else-if="activeNav === 'created'" :selected-id="createdId" :current-user-id="currentUser?.id ?? null" @toast="(message) => showToast(message)" />
        <ParticipatingWorkspacePrototype v-else-if="activeNav === 'joined'" :selected-id="joinedId" :current-user-id="currentUser?.id ?? null" />
       <template v-else-if="isReady && snapshot">

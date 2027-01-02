@@ -20,4 +20,12 @@ public final class FriendResponses {
     public record UserMatch(Long userId, String username, String nickname, String avatarUrl,
                             Long relationshipId, String status, Long requesterId, Long addresseeId) {
     }
+
+    public record InboxItem(Long notificationId, String type, Long friendRequestId, Long actorId, String username,
+                            String nickname, String avatarUrl, String requestStatus, Instant createdAt,
+                            Instant readAt, Instant handledAt) {
+    }
+
+    public record NotificationCounts(long unread, long unhandled) {
+    }
 }

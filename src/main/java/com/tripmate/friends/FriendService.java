@@ -114,7 +114,18 @@ public class FriendService {
                    OR (friends.status = 'PENDING' AND friends.requester_id = EXCLUDED.requester_id)
                 RETURNING id
                 """, (rs, rowNum) -> rs.getLong("id"), userId, targetId).stream().findFirst()
-                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "FRIEND_REQUEST_EXISTS", "好友申请或好友关系已存在"));
+                 .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "FRIEND_REQUEST_EXISTS", "好友申请或好友关系已存在"));
+        jdbc.update("""
+                INSERT INTO notifications (recipient_id, actor_id, type, friend_request_id)
+                SELECT addressee_id, requester_id, 'FRIEND_REQUEST', id
+                FROM friends WHERE id = ? AND status = 'PENDING'
+                ON CONFLICT (friend_request_id) DO UPDATE
+                SET recipient_id = EXCLUDED.recipient_id, actor_id = EXCLUDED.actor_id,
+                    created_at = CASE WHEN notifications.handled_at IS NOT NULL
+                        THEN EXCLUDED.created_at ELSE notifications.created_at END,
+                    read_at = CASE WHEN notifications.handled_at IS NOT NULL THEN NULL ELSE notifications.read_at END,
+                    handled_at = NULL
+                """, id);
         return findForUser(id, userId);
     }
 
@@ -130,10 +141,24 @@ public class FriendService {
 
     private FriendResponses.Relationship respond(Long userId, Long requestId, String status) {
         auth.me(userId);
+        String currentStatus = jdbc.query("""
+                SELECT status FROM friends WHERE id = ? AND addressee_id = ? FOR UPDATE
+                """, (rs, rowNum) -> rs.getString("status"), requestId, userId).stream().findFirst()
+                .orElseThrow(this::requestUnavailable);
+        if ("PENDING".equals(currentStatus)) {
+            jdbc.update("""
+                    UPDATE friends SET status = ?, responded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND addressee_id = ? AND status = 'PENDING'
+                    """, status, requestId, userId);
+        } else if (!status.equals(currentStatus)) {
+            throw requestUnavailable();
+        }
         jdbc.update("""
-                UPDATE friends SET status = ?, responded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND addressee_id = ? AND status = 'PENDING'
-                """, status, requestId, userId);
+                UPDATE notifications
+                SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP),
+                    handled_at = COALESCE(handled_at, CURRENT_TIMESTAMP)
+                WHERE friend_request_id = ? AND recipient_id = ?
+                """, requestId, userId);
         FriendResponses.Relationship relationship = findForUser(requestId, userId);
         if (!userId.equals(relationship.addresseeId()) || !status.equals(relationship.status())) {
             throw requestUnavailable();
