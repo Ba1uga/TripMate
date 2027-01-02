@@ -64,6 +64,7 @@ export function useGroups() {
     // so users can recover locally without losing the current activity context.
     detailLoading.value = true
     detailError.value = ''
+    demand.value = null
     demandError.value = ''
     try {
       const nextDetail = await groupApi.detail(groupId)

@@ -34,7 +34,7 @@ function initial(member: GroupMember): string {
         </div>
         <div class="summary__actions">
           <button class="summary__button summary__button--primary" type="button" @click="emit('invite')"><span class="summary__plus">＋</span>邀请好友</button>
-          <button v-if="isOwner" class="summary__button summary__button--ghost" type="button" @click="emit('edit')">编辑资料</button>
+          <button v-if="isOwner && detail.status === 'ACTIVE'" class="summary__button summary__button--ghost" type="button" @click="emit('edit')">编辑资料</button>
         </div>
       </div>
     </div>

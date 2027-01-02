@@ -19,7 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const inviteOpen = ref(false)
-const isOwner = computed(() => props.canManage ?? props.detail.members.some((member) => member.userId === props.currentUserId && member.role === 'OWNER'))
+const isOwner = computed(() => (props.canManage ?? props.detail.members.some((member) => member.userId === props.currentUserId && member.role === 'OWNER')) && props.detail.status === 'ACTIVE')
 
 function memberLabel(member: GroupMember) {
   return member.nickname || member.username || '成员'

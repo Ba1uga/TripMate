@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { displayCity, displayDate, displayRole, useGroups } from '../../composables/useGroups'
+import { displayCity, displayDate, useGroups } from '../../composables/useGroups'
 import GroupChatPanel from './GroupChatPanel.vue'
 import DeliberationIntentWorkcard from './DeliberationIntentWorkcard.vue'
 import DayPlanWorkspace from './DayPlanWorkspace.vue'
 import ActivityDetailWorkspace from './ActivityDetailWorkspace.vue'
+import UnifiedProfileEditor from './UnifiedProfileEditor.vue'
 import DetailSummaryHeader from './DetailSummaryHeader.vue'
 import FriendInviteDrawer from './FriendInviteDrawer.vue'
 import PreferenceWorkspace from './PreferenceWorkspace.vue'
@@ -58,6 +59,8 @@ const inviteOpen = ref(false)
 const filter = ref<StageFilter>('all')
 const sort = ref<ActivitySort>('recent')
 const planEditing = ref(false)
+const profileEditorOpen = ref(false)
+const profileEditorRef = ref<InstanceType<typeof UnifiedProfileEditor> | null>(null)
 const chatMessages = ref<string[]>([])
 const activeDeliberation = ref<{ deliberationId: number; sessionId: number } | null>(null)
 const mobilePanel = ref<'discussion' | 'deliberation'>('discussion')
@@ -136,47 +139,35 @@ async function showDetail(groupId: number) {
   view.value = 'detail'
 }
 
+function beginEditPlan() {
+  profileEditorOpen.value = true
+}
+
 function beginEditDemand() {
-  if (!demand.value) return
-  demandForm.value = JSON.parse(JSON.stringify(demand.value)) as GroupDemandInput
-  demandTimeSlotsText.value = JSON.stringify(demand.value.availableTimeSlots, null, 2)
-  demandAreasText.value = demand.value.activityAreas.join(', ')
-  demandParticipantsText.value = demand.value.participantIds.join(', ')
+  if (!detail.value) return
+  profileEditorOpen.value = true
+}
+
+// Legacy section forms stay mounted for backwards-compatible markup, but the
+// summary header now opens the unified editor. Keep their handlers type-safe.
+async function savePlan() {
+  if (!detail.value) return
+  if (await updatePlan(detail.value.id)) planEditing.value = false
 }
 
 async function saveDemand() {
   if (!detail.value || !demandForm.value) return
-  try {
-    demandForm.value.availableTimeSlots = JSON.parse(demandTimeSlotsText.value)
-    demandForm.value.activityAreas = demandAreasText.value.split(',').map((value) => value.trim()).filter(Boolean)
-    demandForm.value.participantIds = demandParticipantsText.value.split(',').map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0)
-  } catch {
-    emit('toast', '可用时间段必须是有效 JSON')
-    return
-  }
-  if (await updateDemand(detail.value.id, demandForm.value)) {
-    demandForm.value = null
-    emit('toast', '公共需求已更新')
-  }
-}
-
-function beginEditPlan() {
-  if (!detail.value) return
-  targetCity.value = detail.value.targetCity || ''
-  travelDate.value = detail.value.travelDate || ''
-  planEditing.value = true
-}
-
-async function savePlan() {
-  if (!detail.value) return
-  if (await updatePlan(detail.value.id)) {
-    planEditing.value = false
-    emit('toast', '计划已更新')
-  }
+  if (await updateDemand(detail.value.id, demandForm.value)) demandForm.value = null
 }
 
 function backToList() {
+  if (profileEditorOpen.value) { profileEditorRef.value?.leave(); return }
   window.location.hash = '#/created'
+}
+
+async function onProfileSaved() {
+  profileEditorOpen.value = false
+  if (detail.value) await openDetail(detail.value.id)
 }
 
 function onDeliberationStarted(result: { deliberationId: number; sessionId: number }) {
@@ -186,6 +177,7 @@ function onDeliberationStarted(result: { deliberationId: number; sessionId: numb
 
 watch(() => props.selectedId, async (id) => {
   planEditing.value = false
+  profileEditorOpen.value = false
   demandForm.value = null
   chatMessages.value = []
   mobilePanel.value = 'discussion'
@@ -232,9 +224,10 @@ onMounted(() => { void refreshGroups() })
         </form>
       </template>
       <template #demand>
-        <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>经度<input v-model.number="demandForm.origin.longitude" type="number" step="any" min="-180" max="180" required></label><label>纬度<input v-model.number="demandForm.origin.latitude" type="number" step="any" min="-90" max="90" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><label>活动区域（逗号分隔）<input v-model="demandAreasText"></label><label>参与成员 ID（逗号分隔）<input v-model="demandParticipantsText"></label><label class="demand-form__wide">可用时间段（JSON 数组）<textarea v-model="demandTimeSlotsText" rows="4" required></textarea></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}（{{ demand.origin.longitude }}, {{ demand.origin.latitude }}）</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>活动区域</dt><dd>{{ demand.activityAreas.join('、') || '未指定' }}</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} – {{ demand.budgetMax ?? '不限' }}</dd></div><div><dt>参与成员</dt><dd>{{ demand.participantIds.join('、') || '全部成员' }}</dd></div></dl></section>
+         <section class="demand-panel" aria-label="公共需求"><div class="demand-panel__head"><h3>公共需求</h3><button v-if="isOwner && detail.status === 'ACTIVE' && demand && !demandForm" type="button" @click="beginEditDemand">编辑</button></div><div v-if="demandLoading">正在加载公共需求…</div><div v-else-if="demandError" role="alert">{{ demandError }} <button type="button" @click="showDetail(detail.id)">重试</button></div><div v-else-if="!demand">待商定</div><form v-else-if="demandForm" class="demand-form" @submit.prevent="saveDemand"><label>出发地<input v-model="demandForm.origin.name" required></label><label>经度<input v-model.number="demandForm.origin.longitude" type="number" step="any" min="-180" max="180" required></label><label>纬度<input v-model.number="demandForm.origin.latitude" type="number" step="any" min="-90" max="90" required></label><label>出行方式<select v-model="demandForm.travelMode"><option value="WALKING">步行</option><option value="BUS">公交</option><option value="SUBWAY">地铁</option><option value="TAXI">打车</option><option value="DRIVING">自驾</option></select></label><label>计划时长（分钟）<input v-model.number="demandForm.plannedDurationMin" type="number" min="1" required></label><label>最低预算<input v-model.number="demandForm.budgetMin" type="number" min="0"></label><label>最高预算<input v-model.number="demandForm.budgetMax" type="number" min="0"></label><label>活动区域（逗号分隔）<input v-model="demandAreasText"></label><label>参与成员 ID（逗号分隔）<input v-model="demandParticipantsText"></label><label class="demand-form__wide">可用时间段（JSON 数组）<textarea v-model="demandTimeSlotsText" rows="4" required></textarea></label><div><button type="submit" :disabled="demandSaving">{{ demandSaving ? '保存中…' : '保存' }}</button><button type="button" @click="demandForm = null">取消</button></div></form><dl v-else class="demand-summary"><div><dt>出发地</dt><dd>{{ demand.origin.name }}（{{ demand.origin.longitude }}, {{ demand.origin.latitude }}）</dd></div><div><dt>出行方式</dt><dd>{{ demand.travelMode }}</dd></div><div><dt>计划时长</dt><dd>{{ demand.plannedDurationMin }} 分钟</dd></div><div><dt>活动区域</dt><dd>{{ demand.activityAreas.join('、') || '未指定' }}</dd></div><div><dt>预算</dt><dd>{{ demand.budgetMin ?? '不限' }} – {{ demand.budgetMax ?? '不限' }}</dd></div><div><dt>参与成员</dt><dd>{{ demand.participantIds.join('、') || '全部成员' }}</dd></div></dl></section>
       </template>
     </ActivityDetailWorkspace>
+     <UnifiedProfileEditor ref="profileEditorRef" v-if="profileEditorOpen && detail && isOwner && detail.status === 'ACTIVE'" :detail="detail" :demand="demand" :open="profileEditorOpen" @close="profileEditorOpen = false" @saved="onProfileSaved" @toast="emit('toast', $event)" />
     <!-- Replaced by the shared ActivityDetailWorkspace above. -->
     <!--
     <section v-else-if="view === 'detail' && !detail" class="created-detail">
