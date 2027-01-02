@@ -42,6 +42,9 @@ class InvitationServiceTest {
             if (sql.contains("FROM group_invitations")) {
                 return List.of(mapper.mapRow(row, 0));
             }
+            if (sql.contains("FROM travel_groups")) {
+                return List.of("ACTIVE");
+            }
             return List.of();
         }).when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
@@ -51,5 +54,31 @@ class InvitationServiceTest {
         assertEquals("INVITER_NOT_MEMBER", error.code());
         verify(jdbc, never()).update(org.mockito.ArgumentMatchers.contains("INSERT INTO group_members"),
                 org.mockito.ArgumentMatchers.<Object[]>any());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void acceptingAlreadyAcceptedInvitationReturnsStableResultWithoutWriting() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthService auth = mock(AuthService.class);
+        InvitationService service = new InvitationService(jdbc, auth);
+        ResultSet row = mock(ResultSet.class);
+        when(row.getLong("id")).thenReturn(23L);
+        when(row.getLong("group_id")).thenReturn(11L);
+        when(row.getLong("inviter_id")).thenReturn(7L);
+        when(row.getLong("invitee_id")).thenReturn(9L);
+        when(row.getString("status")).thenReturn("ACCEPTED");
+        when(row.getTimestamp("created_at")).thenReturn(Timestamp.from(Instant.parse("2026-12-26T06:00:00Z")));
+        when(row.getTimestamp("responded_at")).thenReturn(Timestamp.from(Instant.parse("2026-12-26T06:01:00Z")));
+        doAnswer(invocation -> {
+            RowMapper<?> mapper = invocation.getArgument(1);
+            Object mapped = mapper.mapRow(row, 0);
+            return List.of(mapped);
+        }).when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
+
+        InvitationResponses.Invitation result = service.accept(9L, 23L);
+
+        assertEquals("ACCEPTED", result.status());
+        verify(jdbc, never()).update(anyString(), org.mockito.ArgumentMatchers.<Object[]>any());
     }
 }
