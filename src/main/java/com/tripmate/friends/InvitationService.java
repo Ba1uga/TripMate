@@ -7,7 +7,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,15 +36,14 @@ public class InvitationService {
         if (isActiveMember(groupId, inviteeId)) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_MEMBER", "目标用户已在群内");
         }
-        try {
-            Long id = jdbc.queryForObject("""
-                    INSERT INTO group_invitations (group_id, inviter_id, invitee_id)
-                    VALUES (?, ?, ?) RETURNING id
-                    """, Long.class, groupId, inviterId, inviteeId);
-            return find(id, inviteeId);
-        } catch (DataIntegrityViolationException exception) {
-            throw new ApiException(HttpStatus.CONFLICT, "INVITATION_EXISTS", "该用户已有待处理的群邀请");
-        }
+        Long id = jdbc.queryForObject("""
+                INSERT INTO group_invitations (group_id, inviter_id, invitee_id)
+                VALUES (?, ?, ?)
+                ON CONFLICT (group_id, invitee_id) WHERE status = 'PENDING'
+                DO UPDATE SET id = group_invitations.id
+                RETURNING id
+                """, Long.class, groupId, inviterId, inviteeId);
+        return find(id, inviteeId);
     }
 
     public List<InvitationResponses.Invitation> listIncoming(Long inviteeId) {
@@ -59,7 +57,16 @@ public class InvitationService {
     @Transactional
     public InvitationResponses.Invitation accept(Long inviteeId, Long invitationId) {
         auth.me(inviteeId);
-        InvitationRow invitation = lockPending(invitationId, inviteeId);
+        InvitationRow invitation = findForActor(invitationId, inviteeId);
+        if (!inviteeId.equals(invitation.inviteeId())) {
+            throw invitationUnavailable(invitationId, "群邀请不存在、已处理或无权操作");
+        }
+        if ("ACCEPTED".equals(invitation.status())) {
+            return find(invitationId, inviteeId);
+        }
+        if (!"PENDING".equals(invitation.status())) {
+            throw invitationUnavailable(invitationId, "群邀请已处理");
+        }
         requireActiveGroup(invitation.groupId());
         requireAcceptedFriendship(invitation.inviterId(), inviteeId);
         requireActiveMemberForInvitation(invitation.groupId(), invitation.inviterId());
@@ -90,6 +97,16 @@ public class InvitationService {
     @Transactional
     public InvitationResponses.Invitation reject(Long inviteeId, Long invitationId) {
         auth.me(inviteeId);
+        InvitationRow invitation = findForActor(invitationId, inviteeId);
+        if (!inviteeId.equals(invitation.inviteeId())) {
+            throw invitationUnavailable(invitationId, "群邀请不存在、已处理或无权操作");
+        }
+        if ("REJECTED".equals(invitation.status())) {
+            return find(invitationId, inviteeId);
+        }
+        if (!"PENDING".equals(invitation.status())) {
+            throw invitationUnavailable(invitationId, "群邀请已处理");
+        }
         int updated = jdbc.update("""
                 UPDATE group_invitations SET status = 'REJECTED', responded_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND invitee_id = ? AND status = 'PENDING'
@@ -103,6 +120,16 @@ public class InvitationService {
     @Transactional
     public InvitationResponses.Invitation cancel(Long inviterId, Long invitationId) {
         auth.me(inviterId);
+        InvitationRow invitation = findForActor(invitationId, inviterId);
+        if (!inviterId.equals(invitation.inviterId())) {
+            throw invitationUnavailable(invitationId, "群邀请不存在、已处理或无权操作");
+        }
+        if ("CANCELED".equals(invitation.status())) {
+            return find(invitationId, inviterId);
+        }
+        if (!"PENDING".equals(invitation.status())) {
+            throw invitationUnavailable(invitationId, "群邀请已处理");
+        }
         int updated = jdbc.update("""
                 UPDATE group_invitations SET status = 'CANCELED', responded_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND inviter_id = ? AND status = 'PENDING'
@@ -113,14 +140,14 @@ public class InvitationService {
         return find(invitationId, inviterId);
     }
 
-    private InvitationRow lockPending(Long invitationId, Long inviteeId) {
+    private InvitationRow findForActor(Long invitationId, Long actorId) {
         return jdbc.query("""
                 SELECT id, group_id, inviter_id, invitee_id, status, created_at, responded_at
                 FROM group_invitations
-                WHERE id = ? AND invitee_id = ? AND status = 'PENDING' FOR UPDATE
+                WHERE id = ? AND (inviter_id = ? OR invitee_id = ?) FOR UPDATE
                 """, (rs, rowNum) -> new InvitationRow(rs.getLong("id"), rs.getLong("group_id"),
                 rs.getLong("inviter_id"), rs.getLong("invitee_id"), rs.getString("status"),
-                rs.getTimestamp("created_at"), rs.getTimestamp("responded_at")), invitationId, inviteeId)
+                rs.getTimestamp("created_at"), rs.getTimestamp("responded_at")), invitationId, actorId, actorId)
                 .stream().findFirst().orElseThrow(() -> invitationUnavailable(invitationId, "群邀请不存在、已处理或无权操作"));
     }
 
@@ -174,9 +201,10 @@ public class InvitationService {
     }
 
     private void requireActiveGroup(Long groupId) {
-        Integer count = jdbc.queryForObject("SELECT count(*) FROM travel_groups WHERE id = ? AND status = 'ACTIVE'", Integer.class, groupId);
-        if (count == null || count == 0) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "群组不存在或已关闭");
+        String status = jdbc.query("SELECT status FROM travel_groups WHERE id = ?", (rs, rowNum) -> rs.getString("status"), groupId)
+                .stream().findFirst().orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "群组不存在"));
+        if (!"ACTIVE".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动不能创建新邀请");
         }
     }
 
