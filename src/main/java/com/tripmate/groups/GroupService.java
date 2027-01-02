@@ -118,7 +118,7 @@ public class GroupService {
     private void requireOwner(Long userId, Long groupId) {
         Integer count = jdbc.queryForObject("SELECT count(*) FROM group_members WHERE group_id = ? AND user_id = ? AND role = 'OWNER' AND left_at IS NULL", Integer.class, groupId, userId);
         if (count == null || count == 0) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "仅群主可修改活动计划");
+            throw new ApiException(HttpStatus.FORBIDDEN, "OWNER_ONLY", "仅群主可修改活动计划");
         }
     }
 

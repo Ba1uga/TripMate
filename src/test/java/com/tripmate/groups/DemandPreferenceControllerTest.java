@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tripmate.auth.AuthSessionService;
+import com.tripmate.common.ApiException;
 import com.tripmate.common.GlobalExceptionHandler;
 import java.math.BigDecimal;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
@@ -61,6 +63,36 @@ class DemandPreferenceControllerTest {
                                 + "\"availableTimeSlots\":[{\"start\":\"09:00\",\"end\":\"12:00\"}],"
                                 + "\"travelMode\":\"WALKING\",\"plannedDurationMin\":60,\"budgetMax\":100}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.travelMode").value("WALKING"));
+    }
+
+    @Test
+    void rejectsDemandWriteForNonOwnerWithOwnerOnlyCode() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(9L);
+        when(demands.put(eq(9L), eq(11L), any(DemandRequests.Update.class)))
+                .thenThrow(new ApiException(HttpStatus.FORBIDDEN, "OWNER_ONLY", "仅群主可修改群组需求"));
+
+        mvc.perform(put("/api/v1/groups/11/demand").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"origin\":{\"name\":\"起点\",\"longitude\":120,\"latitude\":36},"
+                                + "\"availableTimeSlots\":[{\"start\":\"09:00\",\"end\":\"12:00\"}],"
+                                + "\"travelMode\":\"WALKING\",\"plannedDurationMin\":60}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("OWNER_ONLY")));
+    }
+
+    @Test
+    void rejectsDemandWriteForDissolvedGroupWithConflictCode() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(demands.put(eq(7L), eq(11L), any(DemandRequests.Update.class)))
+                .thenThrow(new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动为只读"));
+
+        mvc.perform(put("/api/v1/groups/11/demand").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"origin\":{\"name\":\"起点\",\"longitude\":120,\"latitude\":36},"
+                                + "\"availableTimeSlots\":[{\"start\":\"09:00\",\"end\":\"12:00\"}],"
+                                + "\"travelMode\":\"WALKING\",\"plannedDurationMin\":60}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("GROUP_DISSOLVED")));
     }
 
     @Test

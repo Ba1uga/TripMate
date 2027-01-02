@@ -147,6 +147,32 @@ class GroupControllerTest {
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("INVALID_REQUEST")));
     }
 
+    @Test
+    void rejectsPlanUpdateForNonOwnerWithOwnerOnlyCode() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(9L);
+        when(groups.updatePlan(eq(9L), eq(11L), any(GroupRequests.UpdatePlan.class)))
+                .thenThrow(new ApiException(HttpStatus.FORBIDDEN, "OWNER_ONLY", "仅群主可修改活动计划"));
+
+        mvc.perform(patch("/api/v1/groups/11").header("Authorization", "Bearer token")
+                .contentType("application/json")
+                        .content("{\"targetCity\":\"青岛\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("OWNER_ONLY")));
+    }
+
+    @Test
+    void rejectsPlanUpdateForDissolvedGroupWithConflictCode() throws Exception {
+        when(sessions.requireUserId("token")).thenReturn(7L);
+        when(groups.updatePlan(eq(7L), eq(11L), any(GroupRequests.UpdatePlan.class)))
+                .thenThrow(new ApiException(HttpStatus.CONFLICT, "GROUP_DISSOLVED", "已解散的活动不能修改计划"));
+
+        mvc.perform(patch("/api/v1/groups/11").header("Authorization", "Bearer token")
+                        .contentType("application/json")
+                        .content("{\"targetCity\":\"青岛\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("GROUP_DISSOLVED")));
+    }
+
     private GroupResponses.Summary summary() {
         return new GroupResponses.Summary(11L, "周末看海", "青岛", LocalDate.of(2027, 5, 1),
                 "ACTIVE", "OWNER", 1);
