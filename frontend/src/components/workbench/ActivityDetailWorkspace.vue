@@ -19,7 +19,8 @@ const emit = defineEmits<{
 }>()
 
 const inviteOpen = ref(false)
-const isOwner = computed(() => (props.canManage ?? props.detail.members.some((member) => member.userId === props.currentUserId && member.role === 'OWNER')) && props.detail.status === 'ACTIVE')
+const isOwner = computed(() => props.detail.status === 'ACTIVE' && (props.canManage ?? props.detail.members.some((member) => member.userId === props.currentUserId && member.role === 'OWNER')))
+const canInvite = computed(() => props.detail.status === 'ACTIVE' && (props.canManage ?? props.detail.members.some((member) => member.userId === props.currentUserId && (member.role === 'OWNER' || member.role === 'MEMBER'))))
 
 function memberLabel(member: GroupMember) {
   return member.nickname || member.username || '成员'
@@ -31,6 +32,7 @@ function memberLabel(member: GroupMember) {
     <DetailSummaryHeader
       :detail="detail"
       :is-owner="isOwner"
+      :can-invite="canInvite"
       :back-label="canManage ? '返回我的活动' : '返回参与活动'"
       @back="emit('back')"
       @invite="inviteOpen = true"
@@ -81,7 +83,7 @@ function memberLabel(member: GroupMember) {
     <FriendInviteDrawer
       :group-id="detail.id"
       :members="detail.members"
-      :open="inviteOpen && detail.status === 'ACTIVE'"
+      :open="inviteOpen && canInvite"
       @close="inviteOpen = false"
       @toast="emit('toast', $event)"
     />

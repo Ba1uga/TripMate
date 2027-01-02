@@ -4,7 +4,7 @@ import { displayCity, displayDate } from '../../composables/useGroups'
 import { DEFAULT_AVATAR_LIMIT, memberAvatars } from '../../domain/memberAvatars'
 import type { GroupDetail, GroupMember } from '../../types/group'
 
-const props = withDefaults(defineProps<{ detail: GroupDetail; isOwner: boolean; backLabel?: string }>(), { backLabel: '返回我的活动' })
+const props = withDefaults(defineProps<{ detail: GroupDetail; isOwner: boolean; canInvite: boolean; backLabel?: string }>(), { backLabel: '返回我的活动' })
 const emit = defineEmits<{ back: []; invite: []; edit: [] }>()
 
 const avatars = computed(() => memberAvatars(props.detail.members, DEFAULT_AVATAR_LIMIT))
@@ -33,7 +33,7 @@ function initial(member: GroupMember): string {
           <span v-if="avatars.overflow" class="summary__avatar summary__avatar--more" :title="`另有 ${avatars.overflow} 人`">+{{ avatars.overflow }}</span>
         </div>
         <div class="summary__actions">
-          <button class="summary__button summary__button--primary" type="button" @click="emit('invite')"><span class="summary__plus">＋</span>邀请好友</button>
+          <button v-if="canInvite" class="summary__button summary__button--primary" type="button" @click="emit('invite')"><span class="summary__plus">＋</span>邀请好友</button>
           <button v-if="isOwner && detail.status === 'ACTIVE'" class="summary__button summary__button--ghost" type="button" @click="emit('edit')">编辑资料</button>
         </div>
       </div>
