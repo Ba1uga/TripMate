@@ -24,6 +24,62 @@ import org.springframework.jdbc.core.RowMapper;
 class InvitationServiceTest {
     @SuppressWarnings("unchecked")
     @Test
+    void createRejectsDissolvedGroupBeforeCheckingInviter() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthService auth = mock(AuthService.class);
+        InvitationService service = new InvitationService(jdbc, auth);
+        doAnswer(invocation -> {
+            RowMapper<?> mapper = invocation.getArgument(1);
+            ResultSet row = mock(ResultSet.class);
+            when(row.getString("status")).thenReturn("DISSOLVED");
+            return List.of(mapper.mapRow(row, 0));
+        }).when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.create(7L, 11L, new InvitationRequests.Create(9L)));
+
+        assertEquals("GROUP_DISSOLVED", error.code());
+        verify(jdbc, never()).update(anyString(), org.mockito.ArgumentMatchers.<Object[]>any());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void createUsesPendingUpsertAndReturnsExistingInvitationId() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AuthService auth = mock(AuthService.class);
+        InvitationService service = new InvitationService(jdbc, auth);
+        ResultSet row = mock(ResultSet.class);
+        when(row.getLong("id")).thenReturn(42L);
+        when(row.getLong("group_id")).thenReturn(11L);
+        when(row.getLong("inviter_id")).thenReturn(7L);
+        when(row.getLong("invitee_id")).thenReturn(9L);
+        when(row.getString("status")).thenReturn("PENDING");
+        when(row.getTimestamp("created_at")).thenReturn(Timestamp.from(Instant.parse("2026-12-26T06:00:00Z")));
+        when(row.getTimestamp("responded_at")).thenReturn(null);
+        doAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            RowMapper<?> mapper = invocation.getArgument(1);
+            if (sql.contains("FROM travel_groups")) {
+                ResultSet group = mock(ResultSet.class);
+                when(group.getString("status")).thenReturn("ACTIVE");
+                return List.of(mapper.mapRow(group, 0));
+            }
+            return List.of(mapper.mapRow(row, 0));
+        }).when(jdbc).query(anyString(), any(RowMapper.class), any(Object[].class));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1, 1, 1, 0);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("INSERT INTO group_invitations"),
+                eq(Long.class), any(Object[].class))).thenReturn(42L);
+
+        InvitationResponses.Invitation result = service.create(7L, 11L, new InvitationRequests.Create(9L));
+
+        assertEquals(42L, result.id());
+        verify(jdbc).queryForObject(
+                org.mockito.ArgumentMatchers.contains("ON CONFLICT (group_id, invitee_id) WHERE status = 'PENDING'"),
+                eq(Long.class), any(Object[].class));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
     void acceptRejectsInvitationWhenInviterHasLeftGroup() throws Exception {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         AuthService auth = mock(AuthService.class);
