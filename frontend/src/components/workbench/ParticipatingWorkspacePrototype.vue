@@ -4,6 +4,7 @@ import { useParticipatingWorkspace } from '../../composables/useParticipatingWor
 import type { ParticipatingGroupSummary } from '../../types/group'
 import GroupChatPanel from './GroupChatPanel.vue'
 import DeliberationIntentWorkcard from './DeliberationIntentWorkcard.vue'
+import DeliberationWorkspace from './DeliberationWorkspace.vue'
 import ActivityDetailWorkspace from './ActivityDetailWorkspace.vue'
 
 const workspace = useParticipatingWorkspace()
@@ -68,7 +69,7 @@ onMounted(() => { void workspace.loadList() })
           <div v-else-if="workspace.deliberations.state.value.status === 'idle' || workspace.deliberations.state.value.status === 'loading'" class="pp-resource-state" role="status">正在读取协商…</div>
           <div v-else-if="workspace.deliberations.state.value.status === 'error'" class="pp-resource-state pp-error" role="alert">协商暂时不可用 <button class="pp-retry" @click="workspace.retryDeliberations(detail.id)">重试</button></div>
           <div v-else-if="!deliberations.length" class="pp-resource-state">还没有协商话题。</div>
-          <div v-else class="pp-topic-list"><div v-for="topic in deliberations" :key="topic.id" class="pp-topic"><span class="pp-topic-icon">{{ topic.status === 'OPEN' ? '进行中' : '已结束' }}</span><div><strong>{{ topic.topic }}</strong><small>{{ topic.status }}</small></div></div></div>
+          <DeliberationWorkspace v-else :group-id="detail.id" :items="deliberations" :current-user-id="currentUserId" :readonly="detail.status !== 'ACTIVE'" @refresh="workspace.retryDeliberations(detail.id)" />
         </template>
         <template #plan><h3>当天计划</h3><div v-if="workspace.plan.state.value.status === 'idle' || workspace.plan.state.value.status === 'loading'" class="pp-resource-state" role="status">正在读取计划…</div><div v-else-if="workspace.plan.state.value.status === 'error'" class="pp-resource-state pp-error" role="alert">计划暂时不可用 <button class="pp-retry" @click="workspace.retryPlan(detail.id)">重试</button></div><div v-else-if="!plan" class="pp-resource-state">当天计划尚未生成。</div><div v-else class="pp-resource-state"><strong>{{ plan.status === 'CONFIRMED' ? '已确认计划' : '计划待确认' }}</strong><pre>{{ JSON.stringify(plan.overview, null, 2) }}</pre><small>{{ plan.votesFor }} 人赞成 · {{ plan.votesAgainst }} 人反对</small></div></template>
         <template #demand><h3>公共需求</h3><div v-if="workspace.demand.state.value.status === 'idle' || workspace.demand.state.value.status === 'loading'" class="pp-resource-state" role="status">正在读取公共需求…</div><div v-else-if="workspace.demand.state.value.status === 'error'" class="pp-resource-state pp-error" role="alert">公共需求暂时不可用 <button class="pp-retry" @click="workspace.retryDemand(detail.id)">重试</button></div><div v-else-if="!demand" class="pp-resource-state">公共需求尚未填写。</div><div v-else class="pp-demand-list"><div class="pp-demand-row"><span>出发地</span><strong>{{ demand.origin.name }}</strong></div><div class="pp-demand-row"><span>活动区域</span><strong>{{ demand.activityAreas.join('、') || '待商定' }}</strong></div><div class="pp-demand-row"><span>出行方式</span><strong>{{ demand.travelMode }}</strong></div><div class="pp-demand-row"><span>预算范围</span><strong>{{ demand.budgetMin ?? '不限' }} – {{ demand.budgetMax ?? '不限' }}</strong></div><div class="pp-demand-row"><span>计划时长</span><strong>{{ demand.plannedDurationMin }} 分钟</strong></div></div></template>

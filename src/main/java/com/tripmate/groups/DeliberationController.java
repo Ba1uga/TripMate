@@ -90,9 +90,10 @@ public class DeliberationController {
 
     @PostMapping("/{id}/topics/{topicId}/versions")
     public ApiResponse<DeliberationResponses.Item> version(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @PathVariable Long groupId, @PathVariable Long id, @PathVariable Long topicId,
             @Valid @RequestBody DeliberationRequests.Version request) {
-        return ApiResponse.ok(service.addVersion(userId(authorization), groupId, id, topicId, request.content()));
+        return ApiResponse.ok(service.addVersion(userId(authorization), groupId, id, topicId, request.content(), request.expectedVersionNo(), idempotencyKey));
     }
 
     @PostMapping("/{id}/topics/{topicId}/versions/{versionId}/confirm")
@@ -103,8 +104,9 @@ public class DeliberationController {
 
     @PostMapping("/{id}/topics/{topicId}/votes/{versionId}")
     public ApiResponse<DeliberationResponses.Item> vote(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @PathVariable Long groupId, @PathVariable Long id, @PathVariable Long topicId, @PathVariable Long versionId,
             @Valid @RequestBody DeliberationRequests.Vote request) {
-        return ApiResponse.ok(service.vote(userId(authorization), groupId, id, topicId, versionId, request.choice()));
+        return ApiResponse.ok(service.vote(userId(authorization), groupId, id, topicId, versionId, request.choice(), request.expectedVersionNo(), idempotencyKey));
     }
 }
